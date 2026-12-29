@@ -621,6 +621,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/remote-access/page.locale.js"
             ))))
         }
+        "pages/(task-workspace)/settings/previews/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/previews/page.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/remote-access/tailscale.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1941,9 +1947,17 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/remote-access/page.css.js"
             ))))
         }
+        "pages/(task-workspace)/settings/previews/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/previews/page.css.js"
+        )))),
         "pages/(task-workspace)/settings/remote-access/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/remote-access/page.js"
+        )))),
+        "pages/(task-workspace)/settings/previews/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/previews/page.js"
         )))),
         "pages/(task-workspace)/settings/remote-access/tailscale.js" => {
             Some(js(include_str!(concat!(
@@ -3474,16 +3488,30 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.js"
             ))))
         }
+        "pages/(task-workspace)/components/preview-list.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/preview-list.js"
+        )))),
         "pages/(task-workspace)/components/(conversation)/preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.css.js"
             ))))
         }
+        "pages/(task-workspace)/components/preview-list.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/preview-list.css.js"
+        )))),
         "pages/(task-workspace)/components/(conversation)/preview-dialog.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/preview-list.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/preview-list.locale.js"
             ))))
         }
         "pages/(task-workspace)/components/(conversation)/content-dialog.js" => {
@@ -5416,6 +5444,8 @@ mod tests {
             "pages/(task-workspace)/settings/name-and-icon/page.css",
             "pages/(task-workspace)/settings/notifications/page.css",
             "pages/(task-workspace)/settings/remote-access/page.css",
+            "pages/(task-workspace)/settings/previews/page.css",
+            "pages/(task-workspace)/components/preview-list.css",
             "pages/(task-workspace)/settings/voice/page.css",
             "pages/(task-workspace)/tasks/components/active-task-list.css",
             "pages/(task-workspace)/tasks/components/active-task-list/components/section.css",
@@ -5726,6 +5756,8 @@ mod tests {
             "pages/(task-workspace)/settings/name-and-icon/page.js",
             "pages/(task-workspace)/settings/name-and-icon/lifecycle.js",
             "pages/(task-workspace)/settings/remote-access/page.js",
+            "pages/(task-workspace)/settings/previews/page.js",
+            "pages/(task-workspace)/components/preview-list.js",
             "pages/(task-workspace)/settings/remote-access/tailscale.js",
             "pages/(task-workspace)/settings/voice/page.js",
             "pages/(task-workspace)/settings/voice/lifecycle.js",

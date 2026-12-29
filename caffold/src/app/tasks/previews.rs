@@ -1,15 +1,19 @@
-//! One catalog for MCP, the two info popovers, and the static listener.
+//! One catalog for MCP, conversation details, Settings, and the static listener.
 mod files;
 
 use crate::{
     agent::preview_tools::PreviewCall,
-    app::{error::ApiError, tailscale::PreviewLinks},
+    app::{
+        error::ApiError,
+        tailscale::{PreviewLinks, PreviewServer},
+    },
     task_store::{Preview, TaskStore, TaskStoreError, TaskStoreTables},
 };
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
@@ -43,11 +47,37 @@ struct AgentItem {
     directory_path: PathBuf,
 }
 
+pub(super) enum DeleteScope {
+    Conversation(String),
+    Settings,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Deleted {
     preview_id: String,
     files_removed: bool,
+}
+
+#[derive(Serialize)]
+pub(super) struct Catalog {
+    server: Option<PreviewServer>,
+    groups: Vec<Group>,
+}
+
+#[derive(Serialize)]
+struct Group {
+    kind: Owner,
+    id: String,
+    name: String,
+    items: Vec<Item>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Owner {
+    Bot,
+    Task,
 }
 
 impl Previews {
@@ -79,7 +109,8 @@ impl Previews {
                 return Ok(json!(entries));
             }
             PreviewCall::DeletePreview { preview_id } => {
-                let deleted = self.delete(task, &preview_id).await?;
+                let scope = DeleteScope::Conversation(task.to_owned());
+                let (_, deleted) = self.delete(scope, preview_id).await?;
                 return Ok(json!(deleted));
             }
             PreviewCall::CreatePreview { title, description } => {
@@ -168,29 +199,55 @@ impl Previews {
             .collect())
     }
 
+    pub(super) async fn catalog(&self) -> Result<Catalog, ApiError> {
+        let server = match self.links.get() {
+            Some(links) => links.server().await,
+            None => None,
+        };
+        let store = self.store.clone();
+        blocking(move || {
+            let origin = server.as_ref().and_then(PreviewServer::origin);
+            let groups = store.read(|t| groups(t, origin)).map_err(preview_error)?;
+            Ok(Catalog { server, groups })
+        })
+        .await
+    }
+
     async fn origin(&self) -> Option<String> {
         self.links.get()?.origin().await
     }
 
-    pub(super) async fn delete(&self, task: &str, id: &str) -> Result<Deleted, ApiError> {
-        let task = task.to_owned();
-        let id = id.to_owned();
+    // Resolve the owner for detail publication in the same transaction that
+    // removes the row. Only Settings can operate without a conversation.
+    pub(super) async fn delete(
+        &self,
+        scope: DeleteScope,
+        id: String,
+    ) -> Result<(String, Deleted), ApiError> {
         let service = self.clone();
-
         blocking(move || {
-            service
+            let task = service
                 .store
                 .transaction(|t| {
-                    owned(t, &task, &id)?;
-                    t.delete_preview(&id)
+                    let row = match scope {
+                        DeleteScope::Conversation(task) => owned(t, &task, &id)?,
+                        DeleteScope::Settings => {
+                            t.preview(&id)?.ok_or(TaskStoreError::PreviewNotFound)?
+                        }
+                    };
+                    t.delete_preview(&id)?;
+                    Ok(row.task_id)
                 })
                 .map_err(preview_error)?;
 
             let files_removed = service.cleanup(std::slice::from_ref(&id));
-            Ok(Deleted {
-                preview_id: id,
-                files_removed,
-            })
+            Ok((
+                task,
+                Deleted {
+                    preview_id: id,
+                    files_removed,
+                },
+            ))
         })
         .await
     }
@@ -220,6 +277,43 @@ impl Previews {
             }
         }
         removed
+    }
+}
+
+// Registration order determines both group order and order within a group.
+fn groups(t: &mut TaskStoreTables<'_>, origin: Option<&str>) -> Result<Vec<Group>, TaskStoreError> {
+    let mut groups = Vec::new();
+    let mut positions = HashMap::new();
+    for row in t.all_previews()? {
+        let index = match positions.get(&row.task_id) {
+            Some(&index) => index,
+            None => {
+                let index = groups.len();
+                groups.push(Group::for_task(t, &row.task_id)?);
+                positions.insert(row.task_id.clone(), index);
+                index
+            }
+        };
+        groups[index].items.push(Item::new(row, origin));
+    }
+    Ok(groups)
+}
+
+impl Group {
+    fn for_task(t: &mut TaskStoreTables<'_>, task_id: &str) -> Result<Self, TaskStoreError> {
+        let task = t
+            .find_task(task_id)?
+            .ok_or(TaskStoreError::UnexpectedPayload)?;
+        let (kind, id) = match t.bot_for_task(task_id)? {
+            Some(bot) => (Owner::Bot, bot.bot_id),
+            None => (Owner::Task, task.task_id),
+        };
+        Ok(Self {
+            kind,
+            id,
+            name: task.display_name,
+            items: Vec::new(),
+        })
     }
 }
 
@@ -487,6 +581,10 @@ mod tests {
 
         let store = TaskStore::redb(&db).unwrap();
         let service = Previews::new(root.clone(), store.clone());
+        let catalog = service.catalog().await.unwrap();
+        assert_eq!(catalog.groups.len(), 1);
+        assert_eq!(catalog.groups[0].id, task);
+        assert_eq!(catalog.groups[0].items.len(), 2);
         assert_eq!(service.count(task).await.unwrap(), 2);
         let rows = service.list(task).await.unwrap();
         assert_eq!(rows.len(), 2);
@@ -510,7 +608,11 @@ mod tests {
         fs::rename(&root, &saved).unwrap();
         fs::write(&root, "busy").unwrap();
 
-        let deletion = service.delete(task, &first.preview_id).await.unwrap();
+        let (owner, deletion) = service
+            .delete(DeleteScope::Settings, first.preview_id.clone())
+            .await
+            .unwrap();
+        assert_eq!(owner, task);
         assert!(!deletion.files_removed);
         assert_eq!(service.count(task).await.unwrap(), 1);
 
@@ -524,7 +626,12 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        assert!(service.delete(task, &first.preview_id).await.is_err());
+        assert!(
+            service
+                .delete(DeleteScope::Settings, first.preview_id.clone())
+                .await
+                .is_err()
+        );
         assert_eq!(
             store.read(|t| t.previews(task)).unwrap(),
             vec![second.clone()]

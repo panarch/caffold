@@ -1689,7 +1689,9 @@ includes current links and omits local file paths. An empty list stays open.
 A failed read shows an error. The shared content dialog owns focus return.
 The narrow dialog fits its content. The minimum height applies
 inside the scrollable list so the list can shrink on short screens.
-The title link and the adjacent `caffold-copy-value` icon use the same URL.
+The dialog and Settings share `caffold-preview-list`, which owns each row,
+the deletion confirmation and their keyboard actions. The title link and
+the adjacent `caffold-copy-value` icon use the same URL.
 The copy button owns its feedback and Action Hint. Confirmation sends DELETE
 to the list path followed by `/{previewId}`. Its response settles the
 confirmation and reports any cleanup error. The detail count drives the
@@ -3611,6 +3613,17 @@ gate, a **Refresh** action re-reads the report, and a report that lands
 after the page was left is discarded. The page has no restart control: the
 leader is Grok's process. The page does not read credentials or call provider
 APIs itself.
+
+Settings → Previews reads `GET /api/previews` on entry and foreground return.
+The response pairs the local listener and observed remote mapping with the
+registered previews. The same observation supplies the item links.
+A missing listener leaves the list manageable. Groups use the public Bot or
+Task ID and display name, ordered by newest registration. The page totals
+their items. On `DELETE /api/previews/{previewId}` the server resolves the
+owner from the registration and uses the same removal and detail publication
+as conversation details. The page drops the confirmed item and any emptied
+group, even if file cleanup leaves a warning. Leaving discards the snapshot
+and pending results.
 
 Remote Access owns a route-scoped Tailscale request lifecycle. Server responses
 are the only writers of canonical status, `canManage`, diagnostics, and the

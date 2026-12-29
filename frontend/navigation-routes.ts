@@ -326,6 +326,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-previews",
+    kind: "settings",
+    pattern: "/settings/previews",
+    surface: "task-workspace",
+    target: "previews",
+    toRoute: () => settingsRoute("previews"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "previews",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-voice",
     kind: "settings",
     pattern: "/settings/voice",
@@ -1442,6 +1453,7 @@ function settingsRoute(section = ""): ParsedRoute {
       "notifications",
       "name-and-icon",
       "remote-access",
+      "previews",
       "voice",
       "voice-chat",
       "decision-model",

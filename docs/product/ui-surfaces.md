@@ -219,12 +219,19 @@ report to the original Bot.
 
 ## Previews
 
+**Settings → Previews** shows the preview server on this computer, its local
+and remote addresses, and the total number of registered previews. The
+addresses identify the server. Open a preview from its title. The list groups
+previews by Bot or Task, including archived Tasks. When the list is empty,
+the page still shows the server and explains where to ask an agent for a
+preview.
+
 Open Bot details or Task details to find **Previews** when the conversation
 has at least one preview. The row shows a window icon, the count in parentheses
 and a short description. In Task details it follows Pin or Unpin when available.
 The row and its count stay in place until you close and reopen details.
 
-The list opens in a centered dialog on a wide screen and a bottom sheet on a
+The conversation list opens in a centered dialog on a wide screen and a bottom sheet on a
 phone. Deleting the last preview leaves the list open with an example request
 to send the agent. The next time you open details, the row is gone.
 
@@ -1218,7 +1225,7 @@ The messages in chat remain.
 
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
+Remote Access, Previews, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
 Grok, Antigravity, GitHub Copilot, Muse Code, Goose). About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
 the groups, and opens About Caffold. It reads **Caffold update ready** while
@@ -1263,6 +1270,7 @@ Settings includes:
   installed with;
 - Remote Access status and constrained Tailscale Serve controls, with the ready
   private Tailnet URL, copy/open actions, QR handoff, and same-tailnet guidance;
+- [Previews](#previews) for inspecting the server and managing its web previews;
 - Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with
   the model each provider uses, Whisper's pinned revision, model download,
   cancellation, and deletion, API keys that can be saved, replaced, or removed

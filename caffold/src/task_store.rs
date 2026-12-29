@@ -182,6 +182,13 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn all_previews(&mut self) -> Result<Vec<Preview>> {
+        match self {
+            Self::Memory(glue) => preview::all(glue),
+            Self::Redb(glue) => preview::all(glue),
+        }
+    }
+
     pub(crate) fn previews(&mut self, task: &str) -> Result<Vec<Preview>> {
         match self {
             Self::Memory(g) => preview::list(g, task),
@@ -985,6 +992,13 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn find_task(&mut self, task_id: &str) -> Result<Option<ManagedTask>> {
+        match self {
+            Self::Memory(glue) => managed_task::find(glue, task_id),
+            Self::Redb(glue) => managed_task::find(glue, task_id),
+        }
+    }
+
     pub(crate) fn managed_task(&mut self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
             Self::Memory(glue) => managed_task::get(glue, task_id),
@@ -1525,10 +1539,7 @@ impl TaskStore {
     }
 
     pub(crate) fn find(&self, task_id: &str) -> Result<Option<ManagedTask>> {
-        match self {
-            Self::Memory(glue) => managed_task::find(&mut *lock_glue(glue)?, task_id),
-            Self::Redb(glue) => managed_task::find(&mut *lock_glue(glue)?, task_id),
-        }
+        self.read(|tables| tables.find_task(task_id))
     }
 
     #[cfg(test)]

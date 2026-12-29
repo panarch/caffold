@@ -61,8 +61,37 @@ pub(super) fn with_previews(
 #[derive(Clone)]
 pub(super) struct PreviewLinks(TailscaleService);
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PreviewServer {
+    local_url: String,
+    remote: PreviewRemote,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "state", content = "url", rename_all = "camelCase")]
+enum PreviewRemote {
+    Off,
+    Ready(String),
+    Unavailable,
+}
+
+impl PreviewServer {
+    pub(super) fn origin(&self) -> Option<&str> {
+        match &self.remote {
+            PreviewRemote::Off => Some(&self.local_url),
+            PreviewRemote::Ready(url) => Some(url),
+            PreviewRemote::Unavailable => None,
+        }
+    }
+}
+
 impl PreviewLinks {
     pub(super) async fn origin(&self) -> Option<String> {
+        self.server().await?.origin().map(str::to_owned)
+    }
+
+    pub(super) async fn server(&self) -> Option<PreviewServer> {
         let PreviewTarget {
             port,
             listening: true,
@@ -72,20 +101,27 @@ impl PreviewLinks {
         };
         let _operation = self.0.operation.lock().await;
         let status = self.0.inspect().await.status;
-        match status.state {
-            TailscaleState::Ready if status.preview == Some(PreviewState::Ready) => Some(format!(
-                "{}:{}",
-                status.tailnet_url?.trim_end_matches('/'),
-                status.preview_https_port?
-            )),
-            TailscaleState::ServeOff if status.preview != Some(PreviewState::Ready) => {
-                Some(format!("http://localhost:{port}"))
+        let remote = match (
+            status.state,
+            status.preview,
+            status.tailnet_url,
+            status.preview_https_port,
+        ) {
+            (TailscaleState::Ready, Some(PreviewState::Ready), Some(url), Some(https_port)) => {
+                PreviewRemote::Ready(format!("{}:{https_port}", url.trim_end_matches('/')))
             }
-            TailscaleState::NotInstalled | TailscaleState::Disconnected => {
-                Some(format!("http://localhost:{port}"))
+            (TailscaleState::ServeOff, preview, _, _) if preview != Some(PreviewState::Ready) => {
+                PreviewRemote::Off
             }
-            _ => None,
-        }
+            (TailscaleState::NotInstalled | TailscaleState::Disconnected, _, _, _) => {
+                PreviewRemote::Off
+            }
+            _ => PreviewRemote::Unavailable,
+        };
+        Some(PreviewServer {
+            local_url: format!("http://localhost:{port}"),
+            remote,
+        })
     }
 
     // Upgrade only an already owned 443 mapping. A status GET never mutates Serve.
@@ -1320,6 +1356,43 @@ mod tests {
             links.origin().await.as_deref(),
             Some("http://localhost:5179")
         );
+    }
+
+    #[tokio::test]
+    async fn preview_server_reports_both_addresses_from_one_read_only_inspection() {
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, BOTH.replace("8443", "8459")),
+        ]);
+        let mut control = service(runner.clone());
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let server = PreviewLinks(control).server().await.unwrap();
+        let remote = "https://studio.example.ts.net:8459";
+        assert_eq!(server.origin(), Some(remote));
+        assert_eq!(
+            serde_json::to_value(server).unwrap(),
+            serde_json::json!({
+                "localUrl":"http://localhost:5179", "remote":{"state":"ready","url":remote}
+            })
+        );
+        assert_eq!(runner.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn preview_server_stays_local_when_tailscale_is_disconnected() {
+        let runner = MockTailscaleRunner::with_responses([response(true, node_status("Stopped"))]);
+        let mut control = service(runner);
+        control.preview = Some(PreviewTarget {
+            port: 5241,
+            listening: true,
+        });
+        let server = PreviewLinks(control).server().await.unwrap();
+
+        assert_eq!(server.origin(), Some("http://localhost:5241"));
+        assert!(matches!(server.remote, PreviewRemote::Off));
     }
 
     #[tokio::test]
