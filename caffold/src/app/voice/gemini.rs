@@ -433,13 +433,10 @@ mod tests {
     #[tokio::test]
     async fn an_unreachable_provider_is_unavailable() {
         let temp = TempDir::new().unwrap();
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        drop(listener);
 
         let transcript = transcribe(
             &Client::new(),
-            &base,
+            "http://127.0.0.1:9",
             &api_key(&temp, "gemini-key"),
             &[],
             Bytes::from_static(RECORDING),

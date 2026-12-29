@@ -161,8 +161,10 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
       if (fs.existsSync(file)) {
         const data = JSON.parse(fs.readFileSync(file, "utf8"));
         if (data.session.status === "notLoaded") {
-          if (scenario === "catalogResumeError" && !data.refused) {
-            save({ ...data, refused: true });
+          // Caffold also reopens a lost session by itself. Were that to finish
+          // before the prompt is decided, the prompt would rightly go through.
+          if (["catalogResumeError", "catalogUnknown", "catalogWrongAck"].includes(scenario) &&
+            !fs.existsSync(path.join(home, "reopenable"))) {
             return send({ id, error: { code: -32603 } });
           }
           if (scenario.startsWith("catalog")) {

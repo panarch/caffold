@@ -423,13 +423,11 @@ impl Backend {
 
 impl Drop for Backend {
     fn drop(&mut self) {
-        Command::new("pkill")
-            .args([
-                "-f",
-                &format!("caffold serve --host 127.0.0.1 --port {}", self.at.port),
-            ])
-            .status()
-            .ok();
+        if let Some(mut process) = self.process.take() {
+            let _ = process.kill();
+            let _ = process.wait();
+        }
+
         Command::new(self.runner_binary())
             .args(["daemon", "stop", "--data-dir"])
             .arg(self.root.join("data"))

@@ -1603,6 +1603,7 @@ test(
     }
 
     const header = page.locator("caffold-bot-header");
+    await expect(header.getByRole("button", { name: "봇 정보", exact: true })).toBeVisible();
     const centers = (l) =>
       l.evaluateAll((elements) =>
         elements.map((e) => {

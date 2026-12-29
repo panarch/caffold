@@ -543,7 +543,7 @@ mod tests {
             .expect("the detail stream answers from what is already sent")
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_detail_stream_ends_with_task_archived_when_its_task_is_archived() {
         let store = store_with_active(&["thread-watched", "thread-other"]);
         let (removals, receiver) = broadcast::channel(8);
@@ -571,7 +571,7 @@ mod tests {
         assert!(decided(&mut stream).await.is_none());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_detail_stream_ends_with_task_not_found_when_its_task_is_deleted() {
         let store = store_with_active(&["thread-watched"]);
         let (removals, receiver) = broadcast::channel(8);
@@ -595,7 +595,7 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn deleting_a_bot_ends_its_detail_even_without_a_list_subscriber() {
         let store = TaskStore::memory().unwrap();
         let bot_id = Uuid::now_v7().to_string();
@@ -633,7 +633,7 @@ mod tests {
         assert!(decided(&mut detail).await.is_none());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_detail_stream_goes_on_when_its_task_is_active_again_by_the_time_it_looks() {
         let store = store_with_active(&["thread-watched"]);
         let (removals, receiver) = broadcast::channel(8);
@@ -665,7 +665,7 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_detail_stream_that_missed_removals_reads_where_its_task_is() {
         let store = store_with_active(&["thread-watched"]);
         let (removals, receiver) = broadcast::channel(1);
@@ -983,7 +983,7 @@ mod tests {
         assert_eq!(state.task_list_events.refresh_count(), 0);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_list_live_source_pages_global_threads_and_sends_one_managed_snapshot() {
         let root = tempfile::tempdir().unwrap();
         let first_id = "thread-list-stream-first";

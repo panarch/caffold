@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 
+import { waitForInitialRoute } from "./initial-route.js";
+
 export function actionHintDialog(page) {
   return page.locator("caffold-action-hint-dialog > dialog:modal");
 }
@@ -35,6 +37,7 @@ export function actionHintBadgePresentation(badge) {
 }
 
 export async function enterActionHints(page) {
+  await waitForInitialRoute(page);
   const surface = page.locator(".task-workspace-surface");
   await surface.evaluate((element) => element.focus({ preventScroll: true }));
   await expect(surface).toBeFocused();

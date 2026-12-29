@@ -152,11 +152,13 @@ async function installConnectionMock(page) {
 // coalesced into it and starts no new validation, so a test that owns such a
 // signal has to wait for the running one. Settling publishes no request, DOM
 // change, or presentation edge, so the value the coalescing decision reads is
-// the only signal for it.
+// the only signal for it. Before startup begins the first recovery that value
+// is empty too, so a recovery must have begun.
 function foregroundRecoverySettled(page) {
   return page.locator("caffold-app-shell").evaluate((shell) => {
     const runtime = shell.foregroundRecoveryLifecycle.runtime.runtime;
-    return runtime.inFlight === null && runtime.retryTimer === null;
+    return shell.foregroundRecoverySnapshot.generation > 0 &&
+      runtime.inFlight === null && runtime.retryTimer === null;
   });
 }
 

@@ -268,11 +268,7 @@ mod tests {
 
     #[tokio::test]
     async fn explains_github_it_could_not_reach() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
-        drop(listener);
-
-        let problem = fetch_from(&Client::new(), &url, Some("startup"))
+        let problem = fetch_from(&Client::new(), "http://127.0.0.1:9/", Some("startup"))
             .await
             .unwrap_err();
 

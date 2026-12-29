@@ -89,7 +89,10 @@ mod tests {
     use super::*;
     use serde_json::Value;
     use std::fs;
-    use tokio::{io::AsyncWriteExt, net::UnixListener};
+    use tokio::{
+        io::AsyncWriteExt,
+        net::{UnixListener, UnixSocket},
+    };
 
     async fn status(owner: &AntigravityClient) -> Value {
         serde_json::to_value(owner.runtime_status().await).unwrap()
@@ -118,6 +121,12 @@ mod tests {
         assert_eq!(failed.get("running"), Some(&Value::Null));
         assert!(failed["error"].is_string());
         assert_eq!(failed.get("pid"), Some(&Value::Null));
+
+        // A socket file nobody listens on. The peer's listener could live on in
+        // a child process another test started.
+        fs::remove_file(&socket).unwrap();
+        let unheard = UnixSocket::new_stream().unwrap();
+        unheard.bind(&socket).unwrap();
         assert_eq!(status(&owner).await["running"], false);
     }
 

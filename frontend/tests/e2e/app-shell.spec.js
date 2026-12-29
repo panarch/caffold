@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { activateActionHint, waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { buttonLook, sharedButtonLook } from "./support/button-look.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
 import { seedNoteLinkTask } from "./support/task-note-link-fixture.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
@@ -836,6 +837,7 @@ test("does not serve obsolete standalone application routes", { tag: "@server-st
 
 test("Escape closes the open menu, then leaves the button that opened it", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
+  await waitForInitialRoute(page);
   const toggle = page.getByRole("button", { name: "Task list actions" });
   const menu = page.locator(".task-list-actions-popover");
   await toggle.click();

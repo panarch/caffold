@@ -348,9 +348,6 @@ mod tests {
 
         assert_eq!(server_version(port).await.as_deref(), Some("0.18.3"));
 
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let unused = free.local_addr().unwrap().port();
-        drop(free);
-        assert_eq!(server_version(unused).await, None);
+        assert_eq!(server_version(9).await, None);
     }
 }

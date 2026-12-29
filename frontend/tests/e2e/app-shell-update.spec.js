@@ -9,6 +9,7 @@ import {
   installBrowserDefaults,
   mockCaffoldUpdate,
 } from "./support/browser-defaults.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 
@@ -839,6 +840,7 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
     };
   });
 
+  await waitForInitialRoute(page);
   await waitForActionHintTarget(page, "Show folders");
   await page.locator(".task-workspace-surface").focus();
   await page.keyboard.press("f");

@@ -2453,7 +2453,7 @@ mod request_tests {
         ));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_detail_returns_cached_metadata_before_slow_resume_finishes() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-slow-detail-bootstrap";
@@ -2486,7 +2486,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn blank_history_cursor_returns_cached_task_detail_without_app_server_wait() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-blank-history-cursor";
@@ -2519,7 +2519,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn history_timeout_does_not_replace_cached_task_detail() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-history-timeout-cache";
@@ -3710,7 +3710,7 @@ mod request_tests {
         assert!(!response.0.history_loading);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_detail_returns_cached_metadata_while_connection_is_busy() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-busy-connection-detail";
@@ -3751,7 +3751,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_stream_starts_before_slow_resume_finishes() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-slow-stream-bootstrap";
@@ -3782,7 +3782,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_stream_starts_while_connection_is_busy() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-busy-connection-stream";
@@ -3827,7 +3827,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn direct_task_detail_returns_loading_snapshot_while_connection_is_busy() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-uncached-busy-detail";
@@ -3865,7 +3865,7 @@ mod request_tests {
         wait_for_mock_method(&client, "thread/resume").await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn direct_task_stream_starts_while_connection_is_busy() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-uncached-busy-stream";
@@ -4199,7 +4199,7 @@ mod request_tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn resume_timeout_makes_task_detail_unavailable_but_keeps_the_connection() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-timeout-detail-bootstrap";
@@ -4251,7 +4251,7 @@ mod request_tests {
         assert_eq!(state.task_runtime.diagnostics().await, (1, true));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn app_server_recovery_does_not_block_on_leased_thread_restoration() {
         let sessions = TaskSessions::default();
         let first_client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
@@ -4397,7 +4397,7 @@ mod request_tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn task_detail_and_stream_share_one_subscription_until_the_stream_closes() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-detail-stream-handler";

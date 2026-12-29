@@ -1117,7 +1117,7 @@ mod tests {
         assert!(!change.overflow);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn quiet_debounce_combines_nearby_changes() {
         let root = TempDir::new().unwrap();
         let config = config(root.path(), None);
@@ -1159,7 +1159,7 @@ mod tests {
         let _ = stop_sender.send(());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn continuous_changes_flush_at_the_max_batch_latency() {
         let root = TempDir::new().unwrap();
         let root_path = root.path().to_path_buf();

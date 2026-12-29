@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import { importPageModule } from "../support/page-modules.js";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { captureReviewScreenshot, emitTaskDetailBootstrap, isScrolledToBottom } from "../support/task-fixtures.js";
@@ -11,7 +12,9 @@ import {
 test("menus switch between their own anchors and mobile placement when resized", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
+  await waitForInitialRoute(page);
   const picker = page.locator(".task-new-form caffold-turn-options");
+  await expect(picker.locator(".task-permission-button")).toContainText("Auto review");
   const viewport = page.viewportSize();
   for (const kind of ["model", "permission"]) {
     const button = picker.locator(`.task-${kind}-button`);
@@ -34,6 +37,7 @@ test("menus switch between their own anchors and mobile placement when resized",
 test("browses providers without changing the selected model or requesting its permissions", { tag: "@server-steady" }, async ({ page }) => {
   const requests = await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
+  await waitForInitialRoute(page);
   const form = page.locator(".task-new-form");
   const picker = form.locator("caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
