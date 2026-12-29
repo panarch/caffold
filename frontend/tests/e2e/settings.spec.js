@@ -459,8 +459,8 @@ test("groups Settings sections under names lettered like the Task list's Archive
   expect(groups).toEqual([
     named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice", "voice-chat"]),
     named("Code", ["files", "language-servers"]),
-    named("Server", ["name-and-icon", "remote-access", "previews", "notifications"]),
-    named("Agent Tools", ["decision-model", "browser-use"]),
+    named("Server", ["name-and-icon", "remote-access", "notifications"]),
+    named("Agent Tools", ["decision-model", "browser-use", "previews"]),
     named("Agents", ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"]),
     { name: null, sections: ["about"], lettering: null, nameStartsAtMark: null, clipped: null },
   ]);

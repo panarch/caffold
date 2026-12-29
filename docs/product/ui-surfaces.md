@@ -1225,8 +1225,9 @@ The messages in chat remain.
 
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Previews, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
-Grok, Antigravity, GitHub Copilot, Muse Code, Goose). About Caffold comes last, outside them.
+Remote Access, Notifications), Agent Tools (Approval Model, Browser Use, Previews), and
+Agents (Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, Goose).
+About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
 the groups, and opens About Caffold. It reads **Caffold update ready** while
 this window has a new build to load, and otherwise **Caffold X available**
