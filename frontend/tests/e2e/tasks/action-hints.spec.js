@@ -5,6 +5,7 @@ import {
   workspaceOcclusionTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import { importPageModule } from "../support/page-modules.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
@@ -30,6 +31,7 @@ test("reads shortcut chords left to right in Arabic help", { tag: ["@server-stea
   }));
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   await page.locator(".task-workspace-surface").focus();
   await page.keyboard.press("?");
 
@@ -280,6 +282,7 @@ test("opens global shortcut help from Normal and replaces Action Hints", { tag: 
 }, testInfo) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const opener = page.locator(".task-workspace-surface");
   const help = page.locator(
@@ -334,6 +337,7 @@ test("⇧⌘F and Ctrl+Shift+F show actions from the prompt, even with keyboard 
 }) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   const prompt = page.locator('caffold-task-new textarea[name="prompt"]');
   const hints = actionHintDialog(page);
 
@@ -361,6 +365,7 @@ test("Action Hints inside shortcut help reach its Close button", { tag: "@server
 }, testInfo) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const opener = page.locator(".task-workspace-surface");
   const help = page.locator(
@@ -448,6 +453,7 @@ test("keeps Hint ownership across an unrelated disclosure change", { tag: "@serv
 }) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   await enterActionHints(page);
   const hint = actionHintDialog(page);
 
@@ -542,6 +548,7 @@ test("allocates Settings navigation automatically and accepts F inside Hint mode
 }, testInfo) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/settings");
+  await waitForInitialRoute(page);
 
   await enterActionHints(page);
   const dialog = actionHintDialog(page);
@@ -664,6 +671,7 @@ test("keeps keyboard navigation available after opening New Task", { tag: "@serv
 }) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await enterActionHints(page);
   const menuCode = await dialog
@@ -1022,6 +1030,7 @@ test("keeps same-named models distinct by provider through native selection", { 
     })
   );
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const options = page.locator("caffold-task-new caffold-turn-options");
   await options.locator(".task-model-button").click();
@@ -1064,6 +1073,7 @@ test("uses a mouse-open Permission context and preserves its existing confirmati
 }) => {
   await installActionHintFixture(page, []);
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const permissionButton = page.locator(
     "caffold-task-new .task-permission-button",

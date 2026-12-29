@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { clippedName } from "./support/clipped-name.js";
-import { setPageDisplayLocale } from "./support/display-locale.js";
 import { importPageModule } from "./support/page-modules.js";
 import { focusLook, pointerHovers } from "./support/focus-look.js";
 
@@ -129,28 +128,32 @@ test("a busy spin turns only its owner's busy element and stops for reduced moti
   await expect(idle).toHaveCSS("animation-name", "none");
 });
 
-test("a clipped name starts from the interface's side and keeps its beginning in view, whichever way it reads", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
-  const modules = await Promise.all([
-    importPageModule(page, "/assets/scoped-style.js"),
-    importPageModule(page, "/assets/pages/(task-workspace)/component-styles/clipped-name.css.js"),
-  ]);
-  await page.evaluate(([{ scopedStyle }, { default: clippedName }]) => {
-    const host = document.createElement("div");
-    host.style = "position: fixed; inset: 0 auto auto 0; width: 200px";
-    const root = host.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [scopedStyle(clippedName, ".contract-name")];
-    root.innerHTML = ["나침반", "محادثة", "아주 긴 이름의 대화 상대 ".repeat(5), "محادثة يومية طويلة ".repeat(5)]
-      .map((name) => `<bdi class="contract-name">${name}</bdi>`)
-      .join("");
-    host.id = "contract-names";
-    document.body.append(host);
-  }, modules);
+for (const [locale, side] of [["en", "left"], ["ar", "right"]]) {
+  test(`a clipped name starts from the ${side} in ${locale} and keeps its beginning in view, whichever way it reads`, { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+    // Startup reads the host language more than once, so every answer names the one under test.
+    await page.route("**/api/server/settings", (route) => route.fulfill({
+      json: { name: "Caffold", icon: "default", icons: [], displayLocale: locale },
+    }));
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
+    const modules = await Promise.all([
+      importPageModule(page, "/assets/scoped-style.js"),
+      importPageModule(page, "/assets/pages/(task-workspace)/component-styles/clipped-name.css.js"),
+    ]);
+    await page.evaluate(([{ scopedStyle }, { default: clippedName }]) => {
+      const host = document.createElement("div");
+      host.style = "position: fixed; inset: 0 auto auto 0; width: 200px";
+      const root = host.attachShadow({ mode: "open" });
+      root.adoptedStyleSheets = [scopedStyle(clippedName, ".contract-name")];
+      root.innerHTML = ["나침반", "محادثة", "아주 긴 이름의 대화 상대 ".repeat(5), "محادثة يومية طويلة ".repeat(5)]
+        .map((name) => `<bdi class="contract-name">${name}</bdi>`)
+        .join("");
+      host.id = "contract-names";
+      document.body.append(host);
+    }, modules);
 
-  const names = page.locator("#contract-names .contract-name");
-  for (const [locale, side] of [["en", "left"], ["ar", "right"]]) {
-    await setPageDisplayLocale(page, locale);
+    const names = page.locator("#contract-names .contract-name");
     for (const short of [names.nth(0), names.nth(1)]) {
       expect(await clippedName(short), locale).toEqual({ cut: false, startsInView: true });
       expect(await short.evaluate((element, edge) => {
@@ -162,8 +165,8 @@ test("a clipped name starts from the interface's side and keeps its beginning in
     for (const long of [names.nth(2), names.nth(3)]) {
       expect(await clippedName(long), locale).toEqual({ cut: true, startsInView: true });
     }
-  }
-});
+  });
+}
 
 test("a compact icon button draws its icon alone on a phone and its square again on focus and in wider windows", { tag: "@phone" }, async ({ page }) => {
   await page.goto("/");
