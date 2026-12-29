@@ -16,6 +16,11 @@
 //! application in [`AgentError`], which says only what the application has
 //! ever asked of a failure.
 
+mod settings;
+
+pub(crate) use settings::Setting;
+pub(crate) use settings::SettingsChange;
+
 use crate::agent::role::ConversationRole;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};

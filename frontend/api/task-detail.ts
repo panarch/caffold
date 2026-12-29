@@ -315,6 +315,37 @@ export interface TaskFileLink {
   eventId?: string;
 }
 
+export interface TaskSettingChange {
+  field: keyof TaskSettings;
+  value: string;
+}
+
+export interface TaskSettings {
+  model?: string;
+  effort?: string;
+  speed: string;
+  permissionMode?: string;
+}
+
+export function updateTaskSettings(
+  taskId: string,
+  body: {
+    bot?: { botId: string; workspaceId: string };
+    expected: TaskSettings;
+    change: TaskSettingChange;
+  },
+) {
+  const { change, ...target } = body;
+  return requestJson<{ revision: number; settings: TaskSettings }>(
+    `/api/tasks/${encodeURIComponent(taskId)}/settings`,
+    {},
+    {
+      method: "PATCH",
+      body: { ...target, change: { [change.field]: change.value } },
+    },
+  );
+}
+
 // A prompt for a Task's agent. The answer names the user message it became,
 // says whether it steered the running turn instead of starting one, and gives
 // the session revision that recorded it, null when none did.

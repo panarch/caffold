@@ -358,12 +358,16 @@ export class CaffoldComposer extends CaffoldElement {
     if (result.resetOptions) {
       this.resetTurnOptions();
     }
-    this.context.requestError = result.error ?? "";
-    this.draw();
+    this.setRequestError(result.error ?? "");
     if (rejected && submission.restorePromptFocusOnRejection) {
       this.focus();
     }
     return true;
+  }
+
+  setRequestError(error: string | Error) {
+    this.context.requestError = error;
+    this.draw();
   }
 
   // Give back the messages a stop cancelled before the agent took them in,
@@ -1023,6 +1027,7 @@ export class CaffoldComposer extends CaffoldElement {
         speed: this.context.speed,
         permissionMode: this.context.permissionMode ?? "",
       },
+      immediate: this.context.mode === "follow-up",
       locked: requestLocked || this.context.settingsLocked,
       lockedReason: this.context.unavailableReason,
       placement: this.context.mode === "follow-up" ? "above" : "below",

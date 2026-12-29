@@ -226,10 +226,10 @@ authenticated session identifies the sender.
 ## The Mode a Turn Runs Under
 
 A turn runs under the mode its composer shows. The modes on offer are the
-driver's answer for the working directory, agent, and model that are chosen,
-and the mode on display travels back with the prompt whether or not a person
-touched the control, so a Task never starts under something the composer did
-not say.
+driver's answer for the chosen working directory, agent, and model. The web
+Composer sends the displayed settings as the baseline for a new turn in an
+existing Task or Bot. The server checks that baseline before sending.
+Callers that omit an option inherit the Task's saved choice.
 
 Caffold names exactly one mode of its own, **Caffold decides**, and hands every
 other mode back to its agent unread. That one is Caffold's because it says what
@@ -245,9 +245,10 @@ nobody can use is never a feature nobody can find. The stored mode identifier is
 `caffold:decides`; the Task store's v15-to-v16 upgrade renames the
 `caffold:ask-jev-first` a Task or Section recorded before.
 
-The composer takes a mode only from the list answered for the current choice:
-the mode a person picked, then the one the Task or Section last ran under, then
-the list's default, passing over any mode that list withholds. Native choices
+The Composer uses the agent's current list of allowed modes. A draft starts
+with the saved mode when available and otherwise uses the list's default.
+In an existing conversation, a direct model change must preserve the saved
+permission mode. If the model cannot use that mode, the change fails. Native choices
 belong to the agent that offered them. Only **Caffold decides** carries across
 agents. The same key can have different meanings, as with Claude and Goose
 `auto`.
@@ -261,6 +262,11 @@ whether it is withheld can change without the composer's choice changing. The pr
 is on its way. A list that cannot be read, or that allows no mode, is shown as
 unavailable with its reason and holds the prompt until another model is chosen
 or the page is reloaded, so a prompt never leaves without a mode.
+
+Changing the permission mode in a Task or Bot requires an idle session with no
+pending approval. The server checks the agent's offered modes and reviewer
+availability before applying a direct choice. A fixed mode stays fixed.
+A change to effort or speed never requests a new permission mode.
 
 ## Reviewed Approvals
 

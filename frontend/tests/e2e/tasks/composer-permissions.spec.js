@@ -751,9 +751,9 @@ test("preserves and clears New Task options with their meaningful draft", { tag:
   });
 });
 
-test("reconciles an option-only follow-up to canonical Normal after Task switching", { tag: "@server-steady" }, async ({
+test("a speed change survives Task switching without a message", { tag: "@server-changes" }, async ({
   page,
-}, testInfo) => {
+}) => {
   await installTaskApiFixture(page);
   const makeDetail = (taskId, title) => {
     const detail = taskDetailFixture({
@@ -773,6 +773,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   };
   const detailA = makeDetail("thread_option_a", "Option Task A");
   const detailB = makeDetail("thread_option_b", "Option Task B");
+  await acceptTaskSetting(page, detailA);
   const details = new Map([
     [detailA.taskId, detailA],
     [detailB.taskId, detailB],
@@ -821,7 +822,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
     options: {
       model: "gpt-test",
       effort: "medium",
-      speed: "default",
+      speed: "priority",
       permissionMode: "approveForMe",
       modelExplicit: false,
       speedExplicit: false,
@@ -834,9 +835,52 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
     .click();
   await emitTaskDetailBootstrap(page, detailA);
   await expect(page).toHaveURL("/tasks/thread_option_a");
-  await expect(form.locator('input[name="speed"]')).toHaveValue("default");
-  await expect(form.locator(".task-model-speed")).toHaveCount(0);
+  await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
+  await expect(form.locator(".task-model-speed")).toHaveCount(1);
 });
+
+test("a missing model waits for a direct selection before sending", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const detail = taskDetailFixture({ model: "missing" });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+  const changes = await acceptTaskSetting(page, detail);
+
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, detail);
+  const form = page.locator(".task-follow-up-form");
+  const picker = form.locator(".task-model-button");
+  await expect(picker).toContainText("Unavailable");
+  await form.getByRole("textbox", { name: "Follow-up prompt" }).fill("Keep this");
+  await expect(form.getByRole("button", { name: "Send prompt" })).toBeDisabled();
+  await picker.click();
+  await expect(form.locator('[data-model="gpt-test"]')).toBeVisible();
+  expect(changes).toHaveLength(0);
+
+  await form.locator('[data-model="gpt-test"]').click();
+  await expect(picker.locator(".task-model-name")).toHaveText("Test");
+  await expect(form.getByRole("button", { name: "Send prompt" })).toBeEnabled();
+  expect(changes.map(({ change }) => change)).toEqual([{ model: "gpt-test" }]);
+});
+
+async function acceptTaskSetting(page, detail) {
+  const requests = [];
+  await page.route(`**/api/tasks/${detail.taskId}/settings`, (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    const { expected, change } = body;
+    const settings = { ...expected, ...change };
+    if (change.model === "haiku") settings.effort = null;
+    Object.assign(detail, {
+      revision: detail.revision + 1,
+      model: settings.model,
+      reasoningEffort: settings.effort,
+      speed: settings.speed,
+      permissionMode: settings.permissionMode,
+    });
+    return route.fulfill({ json: { revision: detail.revision, settings } });
+  });
+  return requests;
+}
 
 test("approval modes follow the agent the chosen model belongs to", { tag: "@server-steady" }, async ({
   page,
@@ -1346,7 +1390,7 @@ test("new task submission stays single-flight and restores local input after rej
   expect(adoptedDetailReads).toBe(0);
 });
 
-test("explicit approval mode is sent with a follow-up prompt", { tag: "@server-steady" }, async ({ page }) => {
+test("an existing Task changes approval mode before the follow-up prompt", { tag: "@server-changes" }, async ({ page }) => {
   await installTaskApiFixture(page);
   const detail = {
     ...taskDetailFixture(),
@@ -1374,6 +1418,7 @@ test("explicit approval mode is sent with a follow-up prompt", { tag: "@server-s
     });
   });
 
+  const changes = await acceptTaskSetting(page, detail);
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -1381,6 +1426,13 @@ test("explicit approval mode is sent with a follow-up prompt", { tag: "@server-s
   await expect(picker).toContainText("Ask approval");
   await picker.click();
   await form.getByRole("button", { name: /^Approve for me/ }).click();
+  await expect(picker).toContainText("Auto review");
+  expect(changes).toEqual([{
+    change: { permissionMode: "approveForMe" },
+    expected: expect.objectContaining({ permissionMode: "askForApproval" }),
+  }]);
+  expect(submittedBody).toBeNull();
+
   await form.getByRole("textbox", { name: "Follow-up prompt" }).fill("Continue the task");
   await form.getByRole("textbox", { name: "Follow-up prompt" }).press("Enter");
 
@@ -1495,7 +1547,7 @@ test("a Grok follow-up still submits the current approval mode", { tag: "@server
   });
 });
 
-test("a Claude follow-up can still change approval mode between turns", { tag: "@server-steady" }, async ({
+test("a Claude follow-up can still change approval mode between turns", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
@@ -1529,6 +1581,7 @@ test("a Claude follow-up can still change approval mode between turns", { tag: "
     });
   });
 
+  await acceptTaskSetting(page, detail);
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -1537,6 +1590,7 @@ test("a Claude follow-up can still change approval mode between turns", { tag: "
   await expect(picker).toContainText("Automatic");
   await picker.click();
   await form.getByRole("button", { name: /^Ask each time/ }).click();
+  await expect(picker).toContainText("Ask each time");
   await form.getByRole("textbox", { name: "Follow-up prompt" }).fill(
     "Continue the Claude task",
   );
@@ -1549,61 +1603,33 @@ test("a Claude follow-up can still change approval mode between turns", { tag: "
   });
 });
 
-test("a remembered mode the chosen model cannot use is replaced rather than sent", { tag: "@server-steady" }, async ({
+test("an incompatible model leaves the Task's approval mode and model intact", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  // A Task remembers the mode it last ran under, and a model change can leave
-  // that mode one the new model cannot work under. The picker settles on what
-  // this model can do, because the turn would be refused under the other.
   await installTaskApiFixture(page);
   await installClaudeAgent(page);
-  const detail = {
-    ...taskDetailFixture(),
-    provider: "claude",
-    model: "sonnet",
-    reasoningEffort: "high",
-    permissionMode: "auto",
-  };
+  const detail = { ...SENT_MODEL_DETAIL, permissionMode: "auto" };
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
   );
-  await page.route("**/api/tasks/thread-1/stream*", (route) =>
-    route.fulfill({
-      contentType: "text/event-stream",
-      body: ": ready\n\n",
-    }),
-  );
-  let submittedBody = null;
-  await page.route("**/api/tasks/thread-1/prompts", (route) => {
-    submittedBody = route.request().postDataJSON();
+  const changes = [];
+  await page.route("**/api/tasks/thread-1/settings", (route) => {
+    changes.push(route.request().postDataJSON().change);
     return route.fulfill({
-      json: {
-        taskId: "thread-1",
-        turnId: "turn-2",
-        userMessageId: "message-permission-2",
-        steered: false,
-      },
+      status: 400,
+      json: { error: { code: "invalid_setting", message: "Choose a compatible mode first." } },
     });
   });
 
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
-  const picker = form.getByRole("button", { name: "Choose approval mode" });
-  await expect(picker).toContainText("Automatic");
-
   await form.getByRole("button", { name: /Choose model/ }).click();
   await form.locator('.task-model-popover [data-model="haiku"]').click();
-  await expect(picker).toContainText("Ask each time");
-
-  await form.getByRole("textbox", { name: "Follow-up prompt" }).fill("Continue the task");
-  await form.getByRole("textbox", { name: "Follow-up prompt" }).press("Enter");
-
-  await expect.poll(() => submittedBody).not.toBeNull();
-  expect(submittedBody).toMatchObject({
-    model: "haiku",
-    permissionMode: "default",
-  });
+  await expect(form).toContainText("Choose a compatible mode first.");
+  await expect(form.locator(".task-model-name")).toHaveText("Sonnet");
+  await expect(form.getByRole("button", { name: "Choose approval mode" })).toContainText("Automatic");
+  expect(changes).toEqual([{ model: "haiku" }]);
 });
 
 test("a follow-up waits for the chosen model's mode list before it is sent", { tag: "@server-changes" }, async ({
@@ -1624,7 +1650,7 @@ test("a follow-up waits for the chosen model's mode list before it is sent", { t
     provider: "claude",
     model: "sonnet",
     reasoningEffort: "high",
-    permissionMode: "auto",
+    permissionMode: "default",
   };
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
@@ -1648,6 +1674,7 @@ test("a follow-up waits for the chosen model's mode list before it is sent", { t
     });
   });
 
+  await acceptTaskSetting(page, detail);
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -1657,7 +1684,7 @@ test("a follow-up waits for the chosen model's mode list before it is sent", { t
   await expect(send).toBeEnabled();
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
-  ).toContainText("Automatic");
+  ).toContainText("Ask each time");
 
   await form.getByRole("button", { name: /Choose model/ }).click();
   await form.locator('.task-model-popover [data-model="haiku"]').click();
@@ -2089,6 +2116,7 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
     });
   });
 
+  await acceptTaskSetting(page, detail);
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -2127,7 +2155,7 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
     reasoningEffort: "xhigh",
     speed: "default",
   });
-  normalizedDetail.revision = 2;
+  normalizedDetail.revision = 3;
   normalizedDetail.events = [
     {
       id: "event-normal-follow-up",
@@ -2149,19 +2177,19 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
   await expect(form.locator('input[name="speed"]')).toHaveValue("default");
 });
 
-// A Claude Task last run on Sonnet. Its next turn's settings reach the Task at
-// the session revision the prompt response names; a state built before that
-// revision still holds Sonnet.
+// The saved selection switches from Sonnet to Haiku at revision 2.
+// The following prompt is accepted at revision 3.
 const SENT_MODEL_DETAIL = {
   ...taskDetailFixture(),
   provider: "claude",
   model: "sonnet",
   reasoningEffort: "high",
-  permissionMode: "auto",
+  permissionMode: "default",
 };
 
 // The test controls when the prompt response names its message.
 async function routeSentModelTask(page) {
+  await acceptTaskSetting(page, { ...SENT_MODEL_DETAIL });
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: SENT_MODEL_DETAIL }),
   );
@@ -2286,7 +2314,7 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
   );
   await expect(modelPicker).toBeDisabled();
 
-  await emitSentModelState(page, 2, "sonnet");
+  await emitSentModelState(page, 1, "sonnet");
   await emitSentModelState(page, 3, "haiku");
   await expect(modelPicker).toBeEnabled();
   await expect(modelName).toHaveText("Haiku");
@@ -2299,7 +2327,7 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
   await expect(modelName).toHaveText("Sonnet");
 });
 
-test("a confirmed message releases its model when newer Task settings arrived first", { tag: "@server-changes" }, async ({
+test("newer Task settings apply even before the follow-up message arrives", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
@@ -2313,6 +2341,7 @@ test("a confirmed message releases its model when newer Task settings arrived fi
   const name = picker.locator(".task-model-name");
   await picker.click();
   await form.locator('.task-model-popover [data-model="haiku"]').click();
+  await expect(picker.locator(".task-model-name")).toHaveText("Haiku");
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask each time");
@@ -2324,14 +2353,13 @@ test("a confirmed message releases its model when newer Task settings arrived fi
   releasePrompt();
   await expect(form).toHaveAttribute("aria-busy", "false");
 
-  // The Task has moved on since this send (revision 3), but its own message
-  // has yet to arrive. The local choice still covers the newer setting.
+  // A newer setting is authoritative even before the message arrives.
   await emitSentModelState(page, 4, "sonnet");
   const detail = page.locator("caffold-task-detail");
   await expect.poll(
     () => detail.evaluate((owner) => owner.currentDetail()?.revision),
   ).toBe(4);
-  await expect(name).toHaveText("Haiku");
+  await expect(name).toHaveText("Sonnet");
 
   await emitSentModelPrompt(page);
   await expect(
@@ -2354,6 +2382,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
   const picker = form.getByRole("button", { name: /Choose model/ });
   await picker.click();
   await form.locator('.task-model-popover [data-model="haiku"]').click();
+  await expect(picker.locator(".task-model-name")).toHaveText("Haiku");
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask each time");

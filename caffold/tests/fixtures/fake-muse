@@ -121,6 +121,10 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
       if (scenario === "providerChanged") return reply({ values: { provider: "other", model: "custom" } });
       return reply({ values: { provider: "meta", model: "muse-ember-1.0" } });
     case "permissionProfile/list":
+      if (scenario === "providerCatalog") return reply({ profiles: [
+        { profileId: ":ask-me", label: "Ask", available: true },
+        { profileId: ":read-only", label: "Read only", available: true },
+      ] });
       return reply({ profiles: [{ profileId: ":ask-me", label: "Ask", available: true }] });
     case "session/start": {
       fs.mkdirSync(dir, { recursive: true });
@@ -279,6 +283,9 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
       const names = p.includeTools ? catalogs.get(sessionId) : undefined;
       return reply({ servers: [{ name: "task_tools", state, tools: names }] });
     }
+    case "session/setReasoningEffort":
+      emit("session/reasoningEffortChanged", { reasoningEffort: p.reasoningEffort });
+      return reply({ commandId, status: "accepted" });
     case "session/setModel": {
       const data = JSON.parse(fs.readFileSync(file, "utf8"));
       if (scenario !== "ignoredSwitch") data.session.modelId = p.model.modelId;

@@ -92,6 +92,13 @@ and explains who shares the board and files. Leaving without sending creates
 nothing. The same menu lets you reorder workspaces and reorder Bots within
 each workspace separately.
 
+In an existing Task or Bot, a choice in the idle Composer takes effect
+immediately. You can keep typing while the agent confirms it. Sending and
+further choices wait. Opening the menu, refreshing the model list and
+restoring a draft leave settings unchanged. New Task and Bot drafts keep
+their choices until submission. Choosing another agent opens the existing
+handoff flow.
+
 Select a workspace name to fold or expand its Bot list without leaving the
 current view. The **+** beside the name opens **New bot** with that workspace
 fixed. Switch to **Board** or **Files** in the workspace header and back

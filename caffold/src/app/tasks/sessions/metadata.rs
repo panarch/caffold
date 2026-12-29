@@ -1,13 +1,53 @@
-use super::SubscriptionTransition;
+use super::{
+    SessionLifecycle, SessionSnapshot, SubscriptionTransition, TaskSessions, snapshot,
+    turns::{active_turn_id, update_active_turn},
+};
+use crate::agent::{AgentError, Conversation, TurnOptions, driver::REVIEWED_PERMISSION_MODE};
+use crate::task_store::ManagedTask;
 
-use crate::agent::AgentError;
-use crate::agent::Conversation;
-use crate::agent::driver::REVIEWED_PERMISSION_MODE;
+impl SessionSnapshot {
+    /// Display, selection and submission all compare the same values. A resumed
+    /// model owns its effort even when the agent reports no specific level.
+    pub(in crate::app::tasks) fn composer_settings(&self, task: &ManagedTask) -> TurnOptions {
+        let mut effort = self.reasoning_effort.clone();
+        if self.model.is_none() && effort.is_none() {
+            effort.clone_from(&task.reasoning_effort);
+        }
 
-use super::turns::{active_turn_id, update_active_turn};
-use super::{SessionLifecycle, TaskSessions};
+        TurnOptions {
+            model: self.model.clone().or_else(|| task.model.clone()),
+            effort,
+            speed: self.speed.clone(),
+            permission_mode: self
+                .permission_mode
+                .clone()
+                .or_else(|| task.permission_mode.clone()),
+        }
+    }
+}
 
 impl TaskSessions {
+    pub(in crate::app::tasks) async fn record_setting(
+        &self,
+        task: &str,
+        generation: u64,
+        options: TurnOptions,
+    ) -> Option<SessionSnapshot> {
+        let entry = self.entry(task).await;
+        let mut state = entry.state.lock().await;
+        if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
+            return None;
+        }
+
+        state.model = options.model;
+        state.reasoning_effort = options.effort;
+        state.speed = options.speed;
+        state.permission_mode = options.permission_mode;
+        state.revision = state.revision.saturating_add(1);
+
+        Some(snapshot(&state))
+    }
+
     /// Note that this thread was listed on the current Codex connection.
     ///
     /// Codex's bookkeeping only: the generation is Codex's count of its own

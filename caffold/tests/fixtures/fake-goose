@@ -184,6 +184,9 @@ for line in sys.stdin:
         db.commit()
     elif method == "session/set_config_option":
         key, value = p["configId"], p["value"]
+        if (root / "trace-settings").exists():
+            with (root / "trace-settings").open("a") as trace:
+                print(key, value, file=trace)
         if key == "provider":
             provider, model, effort = value, models[value][0], "off"
         elif key == "model":

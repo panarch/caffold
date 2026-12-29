@@ -21,7 +21,8 @@ use super::{
     AgentError, ApprovalOutcome, ApprovalRequest, ConversationItem, Driver, OpenedConversation,
     PromptImage, SessionEvent, TurnOptions, TurnOrigin, TurnState, TurnStatus,
     driver::{
-        CancelledPrompt, ModelOption, StartedConversation, StartedTurn, submitted_user_message,
+        CancelledPrompt, ModelOption, Setting, StartedConversation, StartedTurn,
+        submitted_user_message,
     },
     http_mcp::{TaskMcpBindings, new_binding_value},
     runner::RunnerClient,
@@ -471,6 +472,49 @@ impl CopilotClient {
         connection
             .caffold_tools_stale
             .store(false, Ordering::Release);
+        Ok(())
+    }
+
+    pub(super) async fn update_settings(
+        &self,
+        task: &str,
+        change: &Setting,
+    ) -> Result<(), AgentError> {
+        let _runtime = self.runtime_access()?;
+        let slot = self.slot(task).await?;
+        let slot = slot.lock().await;
+        let connection = slot
+            .as_ref()
+            .filter(|c| !c.lost())
+            .ok_or_else(|| AgentError::Held("Open the Copilot conversation first.".into()))?;
+
+        let snapshot = connection.request(Operation::Inspect).await?;
+        if snapshot["canUpdateSettings"] != true {
+            return Err(AgentError::Held(
+                "Restart this Copilot session to update settings.".into(),
+            ));
+        }
+        if snapshot["processing"] != false
+            || snapshot["background"] != false
+            || snapshot["isolating"] != false
+            || !snapshot["activeTurn"].is_null()
+            || !snapshot["permissions"]
+                .as_array()
+                .is_some_and(Vec::is_empty)
+        {
+            return Err(AgentError::Held("Copilot is busy.".into()));
+        }
+
+        let mut binding = self.binding(task)?;
+        connection
+            .request(Operation::UpdateSettings {
+                change: change.clone(),
+            })
+            .await?;
+
+        change.apply_to(&mut binding.settings);
+        self.inner.bindings.write(&binding)?;
+
         Ok(())
     }
 

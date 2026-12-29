@@ -2,8 +2,8 @@
 
 mod support;
 
-use reqwest::Client;
-use serde_json::{Value, json};
+use reqwest::{Client, Method};
+use serde_json::{Value, from_str, json};
 use std::{fs, os::unix::net::UnixListener, path::PathBuf, time::Duration};
 use support::{Backend, TurnState};
 
@@ -124,6 +124,93 @@ impl Peer {
         fs::write(&path, record.to_string()).unwrap();
         path
     }
+}
+
+#[tokio::test]
+async fn a_bot_sets_muse_model_and_effort_without_a_turn_or_permission_change() {
+    let peer = Peer::start("providerCatalog").await;
+    let created = peer
+        .app
+        .post(
+            "/api/bots",
+            json!({
+                "workspaceName":"Research", "titleSource":"Review", "provider":"muse",
+                "model":"muse-ember-1.0", "permissionMode":":read-only"
+            }),
+        )
+        .await
+        .unwrap();
+
+    let detail = &created["detail"];
+    let id = detail["taskId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{created}"));
+    let mut expected = json!({
+        "model": detail["model"],
+        "speed": detail["speed"],
+        "effort": detail["reasoningEffort"],
+        "permissionMode": detail["permissionMode"],
+    });
+
+    for change in [
+        json!({"model": "muse-ember-1.1"}),
+        json!({"effort": "minimal"}),
+    ] {
+        let body = json!({
+            "bot": {
+                "botId": detail["task"]["botId"],
+                "workspaceId": created["workspaceId"],
+            },
+            "expected": expected,
+            "change": change,
+        });
+
+        let reply = peer
+            .app
+            .request(Method::PATCH, &format!("/api/tasks/{id}/settings"))
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap();
+
+        let result: Value = from_str(&reply.text().await.unwrap()).unwrap();
+        assert_eq!(
+            result["settings"]["permissionMode"], ":read-only",
+            "{result}"
+        );
+        expected = result["settings"].clone();
+    }
+
+    let calls = peer.requests();
+    let methods: Vec<_> = calls
+        .iter()
+        .filter_map(|r| r["method"].as_str())
+        .filter(|m| m.starts_with("session/set") || *m == "turn/start")
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "session/setModel",
+            "session/setReasoningEffort",
+            "session/setReasoningEffort"
+        ]
+    );
+
+    let sent = peer
+        .app
+        .post(
+            &format!("/api/tasks/{id}/prompts"),
+            json!({"prompt":"real"}),
+        )
+        .await
+        .unwrap();
+    assert!(sent.get("turnId").is_some(), "{sent}");
+    assert!(
+        peer.requests()
+            .iter()
+            .any(|r| r["method"] == "turn/start" && r["reasoningEffort"] == "minimal")
+    );
 }
 
 #[tokio::test]

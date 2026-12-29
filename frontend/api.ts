@@ -294,10 +294,13 @@ export {
   type TaskEventsRange,
   type TaskFileLink,
   type TaskMessageContent,
+  type TaskSettingChange,
+  type TaskSettings,
   type TaskThreadStatus,
   type TaskToolResultPart,
   type TaskUploadLine,
   type TaskWorktree,
+  updateTaskSettings,
   uploadTaskFile,
 } from "./api/task-detail.js";
 export {

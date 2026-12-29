@@ -585,17 +585,18 @@ impl DetailContext {
         cursor: TaskDetailCursor,
     ) -> Result<TaskDetailResponse, ApiError> {
         let revision = snapshot.revision;
-        let permission_mode = snapshot.permission_mode;
-        let session_model = snapshot.model.clone();
-        let session_reasoning_effort = snapshot.reasoning_effort.clone();
-        let session_speed = snapshot.speed.clone();
-        let context = snapshot.context;
-        let commands = snapshot.commands.clone();
         let task_id = snapshot
             .conversation
             .as_ref()
             .map(|thread| thread.id.clone())
             .ok_or_else(|| ApiError::Agent("subscribed thread metadata is missing".to_string()))?;
+
+        let Some(current) = self.store_get(&task_id).await? else {
+            return Err(moved_refusal(&self.store, &task_id).await);
+        };
+        let settings = snapshot.composer_settings(&current);
+        let context = snapshot.context;
+        let commands = snapshot.commands;
 
         let older_page = cursor != TaskDetailCursor::default();
         let page = response_page.or_else(|| self.events.cached_history_page(&task_id, &cursor));
@@ -615,12 +616,9 @@ impl DetailContext {
         let mut conversation = snapshot
             .conversation
             .expect("conversation metadata was checked above");
-        let managed = self.store_get(&task_id).await?;
         let bot_id = bots::bot_id(&self.store, &task_id).await?;
-        let (conversation, resolved_cwd) = if bot_id.is_some()
-            && let Some(row) = &managed
-        {
-            conversation.cwd = self.runtime.working_directory(row).await?;
+        let (conversation, resolved_cwd) = if bot_id.is_some() {
+            conversation.cwd = self.runtime.working_directory(&current).await?;
             let cwd = resolve_conversation_cwd(&self.fs, &conversation);
             (conversation, cwd)
         } else {
@@ -646,48 +644,40 @@ impl DetailContext {
             .map(|page| page.turns.iter().rev().cloned().collect::<Vec<_>>())
             .unwrap_or_default();
         apply_turn_states_projection(&mut task, &turn_states);
-        if let Some(current) = managed {
-            task.bot_id = bot_id;
-            apply_managed_task_metadata(&mut task, &current);
-            let (projected_events, file_links) = self.file_links.project_task(&task, &events).await;
-            events = projected_events;
 
-            let provider = Some(current.run_by.provider());
-            let reasoning_effort = if session_model.is_some() {
-                session_reasoning_effort
-            } else {
-                session_reasoning_effort.or(current.reasoning_effort)
-            };
-            let model = session_model.or(current.model);
-            let permission_mode = permission_mode.or(current.permission_mode);
-            return Ok(TaskDetailResponse {
-                browser_prepared: self.browser_prepared(&task_id),
-                preview_count: self.runtime.previews.count(&task_id).await?,
-                worktree_continuation: self.runtime.worktree_continuation_status(&task_id),
-                workspace_access: Some(self.inspect_workspace(&task_id, &conversation.cwd).await),
-                task_id,
-                sync_state: TaskSyncState::Ready,
-                revision,
-                event_revision,
-                event_reset_revision,
-                event_epoch,
-                task: Some(task),
-                events,
-                file_links,
-                events_page: TaskEventsPage { next_cursor },
-                events_range,
-                pending_approvals,
-                history_loading,
-                provider,
-                permission_mode,
-                model,
-                reasoning_effort,
-                speed: session_speed,
-                context,
-                commands,
-            });
-        }
-        Err(moved_refusal(&self.store, &task_id).await)
+        task.bot_id = bot_id;
+        apply_managed_task_metadata(&mut task, &current);
+        let (projected_events, file_links) = self.file_links.project_task(&task, &events).await;
+        events = projected_events;
+
+        let provider = Some(current.run_by.provider());
+
+        Ok(TaskDetailResponse {
+            browser_prepared: self.browser_prepared(&task_id),
+            preview_count: self.runtime.previews.count(&task_id).await?,
+            worktree_continuation: self.runtime.worktree_continuation_status(&task_id),
+            workspace_access: Some(self.inspect_workspace(&task_id, &conversation.cwd).await),
+            task_id,
+            sync_state: TaskSyncState::Ready,
+            revision,
+            event_revision,
+            event_reset_revision,
+            event_epoch,
+            task: Some(task),
+            events,
+            file_links,
+            events_page: TaskEventsPage { next_cursor },
+            events_range,
+            pending_approvals,
+            history_loading,
+            provider,
+            permission_mode: settings.permission_mode,
+            model: settings.model,
+            reasoning_effort: settings.effort,
+            speed: settings.speed,
+            context,
+            commands,
+        })
     }
 
     fn browser_prepared(&self, task: &str) -> bool {

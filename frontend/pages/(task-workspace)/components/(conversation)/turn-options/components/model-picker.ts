@@ -230,7 +230,7 @@ export class CaffoldModelPicker extends CaffoldElement {
     // depth it was set to.
     const efforts = model?.supportedReasoningEfforts ?? [];
     const effortValue = efforts.length
-      ? effort || translate(copy.reasoning)
+      ? effort || translate(copy.defaultEffort)
       : "";
     const chosen = listPhrase(
       [

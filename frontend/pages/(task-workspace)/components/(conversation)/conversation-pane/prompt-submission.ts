@@ -2,6 +2,7 @@ import {
   discardTaskUploads,
   sendTaskPrompt,
   type TaskEvent,
+  type TaskSettings,
 } from "#app/api.js";
 import { localizedError } from "#app/localization.js";
 import type {
@@ -39,6 +40,7 @@ type PromptToSend = Pick<
   options: ComposerSubmission["options"] & {
     activeTurnId: string | null;
     workspaceId?: string;
+    expected?: TaskSettings;
   };
 };
 

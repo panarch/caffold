@@ -267,7 +267,7 @@ impl TaskRuntime {
     }
 
     /// The agent and the settings Caffold recorded for the Task that asked,
-    /// as its latest started turn left them. Like the name, they are Caffold's
+    /// including direct composer selections. Like the name, they are Caffold's
     /// own record, so no agent is asked and an unreachable one changes nothing.
     pub(super) async fn current_task_agent_settings(
         &self,

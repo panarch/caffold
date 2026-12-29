@@ -7,7 +7,10 @@ import {
   type TaskDetail,
   type TaskFileLink,
   type TaskResponseError,
+  type TaskSettingChange,
+  type TaskSettings,
   taskResponseError,
+  updateTaskSettings,
 } from "#app/api.js";
 import { localizedError } from "#app/localization.js";
 import type {
@@ -64,10 +67,13 @@ interface ConversationOwner {
 /** Transcript, pagination and in-flight input for one retained pane. The
  * detail feeds it snapshots and events from its existing subscription. */
 export class ConversationState {
+  // Leaving this visit invalidates its outstanding selection.
+  private settingRequest: ReturnType<typeof updateTaskSettings> | null = null;
   private selectedTaskId = "";
   constructor(private readonly owner: ConversationOwner) {}
 
   activate(taskId: string) {
+    if (this.selectedTaskId !== taskId) this.settingRequest = null;
     this.selectedTaskId = taskId;
     this.metadata.retainFor(taskId);
     this.history.activate(taskId);
@@ -80,10 +86,12 @@ export class ConversationState {
   }
 
   suspend() {
+    this.settingRequest = null;
     this.history.deactivate();
   }
 
   leave() {
+    this.settingRequest = null;
     this.history.deactivate();
     this.turnInterrupt.leave();
     this.approvalRequests.clear();
@@ -91,6 +99,7 @@ export class ConversationState {
   }
 
   disconnect() {
+    this.settingRequest = null;
     this.heldTurnChoices.clear();
   }
 
@@ -163,7 +172,7 @@ export class ConversationState {
       },
       holdTurnChoices: (taskId, revision) =>
         this.heldTurnChoices.hold(taskId, revision),
-      reportFailure: (taskId, error) => this.owner.reportAbsence(taskId, error),
+      reportFailure: (taskId, error) => this.requestFailed(taskId, error),
     },
   );
   readonly originReachable = () => this.promptSubmissions.originReachable();
@@ -327,6 +336,7 @@ export class ConversationState {
     revision?: number,
   ) {
     if (projectionRevision(eventRevision) === null) return false;
+    this.settingRequest = null;
     this.metadata.restartRevision(taskId, revision);
     this.heldTurnChoices.restartRevision(taskId);
     this.conversations.resetRevision(taskId);
@@ -358,6 +368,56 @@ export class ConversationState {
     });
   }
 
+  private async updateSetting(change: TaskSettingChange) {
+    const detail = this.metadata.current;
+    if (!detail?.task || this.settingRequest) return;
+
+    const { botId } = detail.task;
+    const workspaceId = this.owner.workspaceId?.();
+    const taskId = this.selectedTaskId;
+    const request = updateTaskSettings(taskId, {
+      bot: botId && workspaceId ? { botId, workspaceId } : undefined,
+      expected: shownSettings(detail),
+      change,
+    });
+    this.settingRequest = request;
+    this.owner.pane()?.setRequestError("");
+    this.owner.draw();
+
+    try {
+      const { revision, settings } = await request;
+      if (this.settingRequest === request)
+        this.metadata.applySettings(revision, settings);
+    } catch (error) {
+      if (this.settingRequest !== request) return;
+      this.owner.pane()?.setRequestError(taskResponseError(error));
+      await this.requestFailed(taskId, error);
+    } finally {
+      if (this.settingRequest === request) {
+        this.settingRequest = null;
+        this.owner.draw();
+      }
+    }
+  }
+
+  // Both sending and picking can reveal an older window. Read once, without
+  // repeating the action or disturbing the draft.
+  private async requestFailed(taskId: string, error: unknown) {
+    if (this.owner.reportAbsence(taskId, error)) return;
+    if (taskResponseError(error).code !== "task_settings_changed") return;
+
+    const detail = this.metadata.current;
+    if (!this.isSelectedDetail(taskId, detail)) return;
+
+    try {
+      const latest = await getTask(taskId);
+      if (this.metadata.current === detail)
+        this.applyCanonicalTaskDetail(taskId, latest);
+    } catch (failure) {
+      this.owner.reportAbsence(taskId, failure);
+    }
+  }
+
   private async sendFollowUpSubmission(
     submission: ComposerSubmitDetail,
     resolve: (result: SubmissionResult) => void,
@@ -383,7 +443,7 @@ export class ConversationState {
       });
       return;
     }
-    if (isTaskTransportStale(this.owner.transport())) {
+    if (this.settingRequest || isTaskTransportStale(this.owner.transport())) {
       resolve({
         status: "rejected",
         error: localizedError(
@@ -401,10 +461,15 @@ export class ConversationState {
       return;
     }
 
-    const task = this.metadata.current?.task;
-    const options = isTaskActivelyWorking(task)
-      ? { activeTurnId: task?.activeTurn?.id ?? null }
-      : { ...submission.options, activeTurnId: null };
+    // Freeze the shown selection before an upload can yield to another window.
+    const detail = this.metadata.current;
+    const options = isTaskActivelyWorking(detail?.task)
+      ? { activeTurnId: detail?.task?.activeTurn?.id ?? null }
+      : {
+          ...submission.options,
+          expected: detail ? shownSettings(detail) : undefined,
+          activeTurnId: null,
+        };
     await this.promptSubmissions.submit(
       {
         taskId,
@@ -547,6 +612,7 @@ export class ConversationState {
       allowHandoff: this.owner.allowHandoff(),
       uploading: this.promptSubmissions.isUploading(taskId),
       interrupting: this.turnInterrupt.loading,
+      updatingSettings: Boolean(this.settingRequest),
       interruptError: this.turnInterrupt.error?.message ?? "",
       unavailableReason: this.owner.unavailableReason(),
     };
@@ -603,6 +669,9 @@ export class ConversationState {
       case "approval":
         void this.resolveApproval(intent.approvalId, intent.decision);
         break;
+      case "setting":
+        void this.updateSetting(intent.change);
+        break;
       case "submit":
         void this.sendFollowUpSubmission(
           intent.submission,
@@ -622,4 +691,13 @@ export class ConversationState {
     event.stopPropagation();
     this.heldTurnChoices.forget(event.detail.taskId);
   }
+}
+
+function shownSettings(detail: TaskDetail): TaskSettings {
+  return {
+    model: detail.model,
+    effort: detail.reasoningEffort,
+    speed: detail.speed ?? "default",
+    permissionMode: detail.permissionMode,
+  };
 }

@@ -163,7 +163,9 @@ pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
                     "Set this bot's name. Preserve an explicit name or start with one emoji and a space."
                 }
                 "read_current_task_name" => "Read this bot's current name.",
-                _ => "Read this bot's agent settings.",
+                _ => {
+                    "Read this bot's saved agent settings, including changes made before sending a message."
+                }
             };
             value["description"] = json!(description);
         } else if name == "list_tasks" {

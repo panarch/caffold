@@ -36,6 +36,7 @@ mod membership;
 mod muse;
 mod previews;
 mod sections;
+mod settings;
 mod store;
 mod uploads;
 
@@ -51,6 +52,7 @@ use membership::{
     task_recovery_archive, task_recovery_recheck, task_recovery_remove, task_recovery_restore,
     task_reorder, task_restore, task_unpin,
 };
+use settings::update_task_settings;
 #[cfg(test)]
 use store::{task_store_claim, task_store_get, task_store_update_composer_settings};
 use uploads::{task_upload, task_upload_discard};
@@ -65,13 +67,13 @@ use super::live::{TaskListEvents, TaskListUpdate};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use tokio::sync::broadcast;
 
-use crate::agent::NORMAL_SPEED;
+use crate::agent::{NORMAL_SPEED, TurnOptions};
 
 pub(super) fn router(state: TaskState) -> Router {
     Router::new()
@@ -150,6 +152,7 @@ pub(super) fn router(state: TaskState) -> Router {
             "/api/tasks/{task_id}/recovery/remove",
             post(task_recovery_remove),
         )
+        .route("/api/tasks/{task_id}/settings", patch(update_task_settings))
         .route(
             "/api/tasks/{task_id}/prompts",
             post(task_prompt).layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
@@ -217,13 +220,13 @@ struct TaskPromptRequest {
     image_paths: Vec<String>,
     model: Option<String>,
     effort: Option<String>,
-    #[serde(default = "normal_speed")]
-    speed: String,
+    speed: Option<String>,
     permission_mode: Option<String>,
+    expected: Option<TurnOptions>,
     active_turn_id: Option<String>,
 }
 
-/// A request that names no speed asks for the ordinary one.
+/// New conversations start at normal speed when omitted.
 fn normal_speed() -> String {
     NORMAL_SPEED.to_string()
 }

@@ -334,6 +334,12 @@ Task state includes the composer settings a started turn recorded. A prompt
 that starts a turn also publishes a `task-state` at that revision, so viewers
 receive it even when no agent report follows, as when the turn ended first.
 
+An idle Task or Bot also publishes `task-state` after a confirmed picker change.
+Full detail and state frames show the same settings. On resume the agent's
+reported model and effort take precedence over cached values. A direct change
+advances the session revision without inserting a conversation item or
+advancing the event revision. A late HTTP result cannot replace a newer frame.
+
 When a driver discards its display conversation, the backend clears the
 projection and publishes its replacement with `eventResetRevision` and
 `eventEpoch`. The browser removes previous membership while preserving deltas

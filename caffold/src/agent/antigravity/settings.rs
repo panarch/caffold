@@ -5,7 +5,8 @@ use super::{
     TurnOptions, protocol, usage::UsageStatus,
 };
 use crate::agent::driver::{
-    NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, TurnRejected, bounded,
+    AgentError, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, Setting,
+    TurnRejected, bounded,
 };
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
@@ -147,6 +148,50 @@ impl AntigravityClient {
             speed: NORMAL_SPEED.to_string(),
             permission_mode: mode,
         })
+    }
+
+    pub(in crate::agent) async fn update_settings(
+        &self,
+        task: &str,
+        change: &mut Setting,
+    ) -> Result<(), AgentError> {
+        let current = self.current(task).await?;
+        let mut selected = TurnOptions::default();
+        change.apply_to(&mut selected);
+
+        if let Some(mode) = &selected.permission_mode
+            && current.bypass().await != (mode == BYPASS)
+        {
+            // A launch flag changes. Carry the same session's choices into the new process.
+            let before = self.settings_of(task).await?;
+            selected.model = before.model;
+            selected.effort = before.effort;
+        }
+
+        let session = self
+            .session_for_mode(task, current, selected.permission_mode.as_deref())
+            .await?;
+
+        let reservation = session.reserve().await?;
+        let applied = self.apply_options(&session, &selected).await;
+        session.release_reservation(reservation).await;
+
+        let actual = applied?;
+        if matches!(change, Setting::Permission(_))
+            && selected.model.is_some()
+            && (actual.model != selected.model || actual.effort != selected.effort)
+        {
+            return Err(AgentError::Failed(
+                "Antigravity did not keep the model settings.".into(),
+            ));
+        }
+        if let Setting::Model { effort, .. } = change
+            && effort.is_none()
+        {
+            effort.clone_from(&actual.effort);
+        }
+
+        change.verify(&actual)
     }
 
     pub(super) async fn apply_options(

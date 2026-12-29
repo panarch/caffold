@@ -1,9 +1,11 @@
 //! Adapt Codex operations to the conversation lifecycle.
 
 use super::{
-    CodexApprovalError, CodexThreadClient, CodexTurnOptions, codex_mode_id,
-    codex_permission_mode_name, codex_permission_modes, codex_turn_options, service_tier_for_speed,
-    speed_from_service_tier,
+    CodexApprovalError, CodexRuntimeEvent, CodexThreadClient, CodexTurnOptions, codex_mode_id,
+    codex_permission_mode_name, codex_permission_modes, codex_turn_options,
+    contract::codex_permission_mode,
+    protocol::{CodexNotification, EmptyResponse, THREAD_SETTINGS_UPDATE},
+    request_timeout, service_tier_for_speed, speed_from_service_tier,
 };
 use crate::agent::role::ConversationRole;
 use crate::agent::{
@@ -12,12 +14,13 @@ use crate::agent::{
     TurnState,
     approval::ApprovalResolveError,
     driver::{
-        AcceptedTurnOptions, AgreedTurnOptions, StartedConversation, StartedTurn, image_paths,
-        submitted_user_message,
+        AcceptedTurnOptions, AgreedTurnOptions, Setting, StartedConversation, StartedTurn,
+        image_paths, submitted_user_message,
     },
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use tokio::time::timeout;
 
 impl CodexThreadClient {
     pub(crate) fn driver(&self) -> Driver {
@@ -114,6 +117,37 @@ impl CodexThreadClient {
             },
             agreed: AgreedTurnOptions::Codex(codex),
         })
+    }
+
+    pub(in crate::agent) async fn update_settings(
+        &self,
+        task: &str,
+        change: &Setting,
+    ) -> Result<(), AgentError> {
+        let params = setting_params(task, change)?;
+
+        // The notification can precede the empty RPC response.
+        let mut events = self.subscribe();
+        self.request_typed::<EmptyResponse, _>(THREAD_SETTINGS_UPDATE, &params)
+            .await?;
+
+        timeout(request_timeout(THREAD_SETTINGS_UPDATE), async {
+            while let Ok(event) = events.recv().await {
+                if let CodexRuntimeEvent::Notification(CodexNotification::ThreadSettingsUpdated {
+                    thread_id,
+                    thread_settings,
+                }) = event
+                    && thread_id == task
+                {
+                    return confirm_update(&params, &thread_settings);
+                }
+            }
+            Err(AgentError::Unreachable(
+                "Codex settings stream closed.".into(),
+            ))
+        })
+        .await
+        .map_err(|_| AgentError::TimedOut("Codex did not confirm the setting.".into()))?
     }
 
     pub(in crate::agent) async fn begin_conversation(
@@ -249,6 +283,51 @@ impl CodexThreadClient {
     }
 }
 
+fn setting_params(task: &str, change: &Setting) -> Result<Value, AgentError> {
+    Ok(match change {
+        Setting::Model {
+            model,
+            effort,
+            speed,
+        } => {
+            let mut value =
+                json!({"threadId":task,"model":model,"serviceTier":service_tier_for_speed(speed)});
+            if let Some(effort) = effort {
+                value["effort"] = json!(effort);
+            }
+            value
+        }
+        Setting::Effort(value) => json!({"threadId":task,"effort":value}),
+        Setting::Speed(value) => {
+            json!({"threadId":task,"serviceTier":service_tier_for_speed(value)})
+        }
+        Setting::Permission(mode) => codex_permission_mode(Some(mode))
+            .ok_or_else(|| AgentError::Held("Unknown Codex permission mode.".into()))?
+            .permission_update(task),
+    })
+}
+
+fn confirm_update(params: &Value, settings: &BTreeMap<String, Value>) -> Result<(), AgentError> {
+    let matches = params.as_object().is_some_and(|fields| {
+        fields.iter().all(|(k, v)| match k.as_str() {
+            "threadId" => true,
+            "permissions" => {
+                settings
+                    .get("activePermissionProfile")
+                    .and_then(|p| p.get("id"))
+                    == Some(v)
+            }
+            _ => settings.get(k) == Some(v),
+        })
+    });
+    if !matches {
+        return Err(AgentError::Failed(
+            "Codex did not apply the requested setting.".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(in crate::agent) fn read_settings(settings: &BTreeMap<String, Value>) -> TurnOptions {
     TurnOptions {
         model: settings
@@ -256,7 +335,8 @@ pub(in crate::agent) fn read_settings(settings: &BTreeMap<String, Value>) -> Tur
             .and_then(Value::as_str)
             .map(str::to_string),
         effort: settings
-            .get("reasoningEffort")
+            .get("effort")
+            .or_else(|| settings.get("reasoningEffort"))
             .and_then(Value::as_str)
             .map(str::to_string),
         speed: speed_from_service_tier(settings.get("serviceTier").and_then(Value::as_str)),
@@ -269,6 +349,66 @@ mod tests {
     use super::*;
     use crate::agent::codex::MockCodexResponse;
     use serde_json::json;
+    use tokio::{join, task::yield_now};
+
+    #[tokio::test]
+    async fn settings_acknowledgment_needs_the_matching_thread_notification() {
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/settings/update",
+            json!({}),
+        )]);
+        let change = Setting::Effort("high".into());
+
+        let update = client.update_settings("mine", &change);
+        let publish = async {
+            while client.mock_requests().await.is_empty() {
+                yield_now().await;
+            }
+            for (id, level) in [("another", "low"), ("mine", "high")] {
+                client.mock_publish_event(CodexRuntimeEvent::Notification(
+                    CodexNotification::ThreadSettingsUpdated {
+                        thread_id: id.into(),
+                        thread_settings: BTreeMap::from([("effort".into(), json!(level))]),
+                    },
+                ));
+            }
+        };
+
+        let (result, ()) = join!(update, publish);
+        result.unwrap();
+        assert_eq!(client.mock_requests().await.len(), 1);
+    }
+
+    #[test]
+    fn settings_updates_are_scoped_and_require_native_confirmation() {
+        let update = setting_params("t", &Setting::Effort("low".into())).unwrap();
+        assert_eq!(update, json!({"threadId":"t","effort":"low"}));
+        let settings = BTreeMap::from([("effort".into(), json!("low"))]);
+        assert_eq!(read_settings(&settings).effort.as_deref(), Some("low"));
+        confirm_update(&update, &settings).unwrap();
+        assert!(confirm_update(&update, &BTreeMap::new()).is_err());
+
+        let permission = setting_params("t", &Setting::Permission("approveForMe".into())).unwrap();
+        assert_eq!(
+            permission,
+            json!({
+                "threadId": "t",
+                "permissions": ":workspace",
+                "approvalPolicy": "on-request",
+                "approvalsReviewer": "auto_review",
+            })
+        );
+        assert!(confirm_update(&permission, &settings).is_err());
+
+        let mut reported = BTreeMap::from([
+            ("activePermissionProfile".into(), json!({"id":":workspace"})),
+            ("approvalPolicy".into(), json!("on-request")),
+            ("approvalsReviewer".into(), json!("auto_review")),
+        ]);
+        confirm_update(&permission, &reported).unwrap();
+        reported.insert("approvalsReviewer".into(), json!("user"));
+        assert!(confirm_update(&permission, &reported).is_err());
+    }
 
     #[tokio::test]
     async fn an_unclaimed_codex_creation_is_archived() {

@@ -1,7 +1,7 @@
 //! Private protocol between Caffold and the Task process it leaves with the runner.
 
 use crate::agent::approval::{ApprovalDecision, ApprovalSource};
-use crate::agent::driver::TurnOptions;
+use crate::agent::driver::{Setting, TurnOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -34,6 +34,9 @@ pub(super) struct OpenSession {
 pub(super) enum Operation {
     Open(OpenSession),
     Inspect,
+    UpdateSettings {
+        change: Setting,
+    },
     Send {
         prompt: String,
         images: Vec<String>,

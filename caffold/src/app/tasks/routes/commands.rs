@@ -1,6 +1,7 @@
 #[cfg(test)]
 use super::store::task_store_update_composer_settings;
 
+use super::settings::check_prompt_settings;
 use super::store::task_store_record_prompt;
 use super::uploads::{check_workspace, uploaded_file};
 use super::{
@@ -8,7 +9,7 @@ use super::{
     TaskApprovalRequest, TaskInterruptResponse, TaskPromptRequest, TaskPromptResponse, TasksQuery,
 };
 use crate::agent::codex::{CodexConnection, CodexThreadError};
-use crate::agent::{AgentError, ApprovalDecision, PromptImage, TurnOptions};
+use crate::agent::{AgentError, ApprovalDecision, NORMAL_SPEED, PromptImage, TurnOptions};
 use crate::app::error::ApiError;
 use crate::app::tasks::lifecycle::CreateTask;
 use crate::app::tasks::now_ms;
@@ -119,11 +120,25 @@ async fn task_prompt_owned(
         let directory = working_directory(recipient.cwd.as_deref(), snapshot.as_ref())?;
         prompt_images(state.fs.root(), &directory, &request.image_paths)?
     };
+
+    check_prompt_settings(
+        &recipient.managed,
+        snapshot.as_ref(),
+        request.expected.as_ref(),
+    )?;
+
+    // A caller supplying a different model leaves its defaults to the agent.
+    let mut saved = recipient.managed.composer_settings();
+    if request.model.is_some() && request.model != saved.model {
+        saved.reasoning_effort = None;
+        saved.speed = NORMAL_SPEED.into();
+    }
+
     let options = TurnOptions {
-        model: request.model,
-        effort: request.effort,
-        speed: request.speed,
-        permission_mode: request.permission_mode,
+        model: request.model.or(saved.model),
+        effort: request.effort.or(saved.reasoning_effort),
+        speed: request.speed.unwrap_or(saved.speed),
+        permission_mode: request.permission_mode.or(saved.permission_mode),
     };
 
     let result = runtime
@@ -523,7 +538,6 @@ mod tests {
     /// Decode a fixture the way the adapter decodes a real answer.
     use super::super::test_support::*;
     use super::*;
-    use crate::agent::NORMAL_SPEED;
     use crate::{
         app::tasks::test_support::*,
         fs::RootedFs,
@@ -1001,7 +1015,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: Some("approveForMe".to_string()),
                 active_turn_id: None,
             }),
@@ -1182,7 +1197,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -1361,7 +1377,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -1388,7 +1405,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -1441,7 +1459,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -1495,7 +1514,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -1610,7 +1630,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: Some("turn-isolation".to_string()),
             }),
@@ -1709,7 +1730,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: Some(turn_id.to_string()),
             }),
@@ -1795,7 +1817,8 @@ mod tests {
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.into(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.into()),
                 permission_mode: None,
                 active_turn_id: None,
             },
@@ -2019,7 +2042,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.into(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.into()),
                 permission_mode: None,
                 active_turn_id: None,
             },
@@ -2246,7 +2270,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -2433,7 +2458,8 @@ Write the plan."#
                 image_paths: vec![shot.to_string()],
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -2523,7 +2549,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: Some("gpt-not-applied-by-steer".to_string()),
                 effort: Some("xhigh".to_string()),
-                speed: "priority".to_string(),
+                expected: None,
+                speed: Some("priority".to_string()),
                 permission_mode: None,
                 active_turn_id: Some(turn_id.to_string()),
             }),
@@ -2681,7 +2708,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -2764,7 +2792,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -2880,7 +2909,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -3021,7 +3051,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: Some(stale_turn_id.to_string()),
             }),
@@ -3095,7 +3126,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: None,
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: Some(turn_id.to_string()),
             }),
@@ -3255,7 +3287,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: Some("gpt-5.6-sol".to_string()),
                 effort: Some("xhigh".to_string()),
-                speed: "ultrafast".to_string(),
+                expected: None,
+                speed: Some("ultrafast".to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -3376,7 +3409,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: Some("gpt-5.6-sol".to_string()),
                 effort: Some("xhigh".to_string()),
-                speed: "priority".to_string(),
+                expected: None,
+                speed: Some("priority".to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -3497,7 +3531,8 @@ Write the plan."#
                 image_paths: Vec::new(),
                 model: Some("gpt-5.6-sol".to_string()),
                 effort: None,
-                speed: NORMAL_SPEED.to_string(),
+                expected: None,
+                speed: Some(NORMAL_SPEED.to_string()),
                 permission_mode: None,
                 active_turn_id: None,
             }),
@@ -3918,9 +3953,9 @@ mod grok_tests {
     use std::time::Duration;
 
     use axum::body::Body;
-    use axum::http::{Request, StatusCode};
+    use axum::http::{Method, Request, StatusCode};
     use base64::{Engine as _, engine::general_purpose::STANDARD};
-    use serde_json::json;
+    use serde_json::{Value, from_str, json};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::{Instant, sleep, timeout};
 
@@ -3936,6 +3971,212 @@ mod grok_tests {
     use crate::task_store::{ManagedTask, RecentPrompt, RunBy};
 
     use super::http_calls::{call, post};
+
+    #[tokio::test]
+    async fn a_task_changes_its_model_in_the_open_directory_before_the_next_prompt() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let app = router(state.clone());
+
+        let (status, created) = call(
+            &app,
+            post(
+                "/api/tasks",
+                json!({
+                    "titleSource": "Check model selection",
+                    "provider": "grok",
+                    "model": "grok-4.5",
+                    "effort": "low",
+                    "permissionMode": "ask",
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+
+        let task = created["detail"]["taskId"].as_str().unwrap();
+        let path = format!("/api/tasks/{task}/settings");
+        let expected = json!({
+            "model": "grok-4.5",
+            "effort": "low",
+            "speed": "default",
+            "permissionMode": "ask",
+        });
+        let mut request = post(
+            &path,
+            json!({
+                "expected": expected,
+                "change": {"model": "grok-4.6"},
+            }),
+        );
+        *request.method_mut() = Method::PATCH;
+
+        let (status, reply) = call(&app, request).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        assert_eq!(reply["settings"]["model"], "grok-4.6");
+        assert_eq!(reply["settings"]["effort"], "xhigh");
+        assert!(leader.requests("session/prompt").is_empty());
+
+        let saved = state.task_store.get(task).unwrap().unwrap();
+        assert_eq!(saved.model.as_deref(), Some("grok-4.6"));
+        let changes = leader.requests("session/set_config_option");
+
+        let prompt = format!("/api/tasks/{task}/prompts");
+        let old = post(&prompt, json!({"prompt": "old", "expected": expected}));
+        assert_eq!(call(&app, old).await.0, StatusCode::CONFLICT);
+        assert!(leader.requests("session/prompt").is_empty());
+
+        let current = post(
+            &prompt,
+            json!({"prompt": "real", "expected": reply["settings"]}),
+        );
+        let (status, answer) = call(&app, current).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(leader.requests("session/set_config_option"), changes);
+        assert_eq!(
+            leader.wait_for("session/prompt").await["prompt"][0]["text"],
+            "real"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_bot_changes_model_without_a_prompt_and_the_next_turn_uses_the_saved_choice() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let app = router(state.clone());
+
+        let (status, created) = call(
+            &app,
+            post(
+                "/api/bots",
+                json!({
+                    "titleSource":"Research","workspaceName":"Planning","provider":"grok",
+                    "model":"grok-4.5","effort":"low","permissionMode":"ask"
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+
+        let detail = &created["detail"];
+        let task = detail["taskId"].as_str().unwrap();
+        let bot = &detail["task"]["botId"];
+        let path = format!("/api/tasks/{task}/settings");
+        let before =
+            json!({"model":"grok-4.5","effort":"low","speed":"default","permissionMode":"ask"});
+        let after =
+            json!({"model":"grok-4.6","effort":"xhigh","speed":"default","permissionMode":"ask"});
+
+        let patch = |expected: &Value, change: Value| {
+            let mut request = post(
+                &path,
+                json!({
+                    "bot": {"botId": bot, "workspaceId": created["workspaceId"]},
+                    "change": change,
+                    "expected": expected,
+                }),
+            );
+            *request.method_mut() = Method::PATCH;
+            request
+        };
+
+        let command = "session/set_config_option";
+        let initial = leader.requests(command).len();
+
+        for (target, workspace) in [
+            (json!("wrong-bot"), created["workspaceId"].clone()),
+            (bot.clone(), json!("old-workspace")),
+        ] {
+            let mut request = post(
+                &path,
+                json!({
+                    "bot": {"botId": target, "workspaceId": workspace},
+                    "expected": before,
+                    "change": {"model": "grok-4.6"},
+                }),
+            );
+            *request.method_mut() = Method::PATCH;
+            assert_eq!(call(&app, request).await.0, StatusCode::CONFLICT);
+        }
+
+        for choice in [
+            json!({}),
+            json!({"provider":"grok"}),
+            json!({"model":" "}),
+            json!({"effort":"unsupported"}),
+            json!({"speed":"priority"}),
+            json!({"permissionMode":"yoloMode"}),
+            json!({"permissionMode":"caffold:decides"}),
+            json!({"effort":"low","model":"grok-4.6"}),
+        ] {
+            let (status, body) = call(&app, patch(&before, choice)).await;
+            assert!(!status.is_success(), "{body}");
+        }
+        assert_eq!(leader.requests(command).len(), initial);
+
+        let (status, changed) = call(&app, patch(&before, json!({"model":"grok-4.6"}))).await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(changed["settings"], after);
+        assert!(changed["revision"].as_u64().unwrap() > detail["revision"].as_u64().unwrap());
+
+        let managed = state.task_store.get(task).unwrap().unwrap();
+        assert_eq!(managed.model.as_deref(), Some("grok-4.6"));
+        assert_eq!(managed.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(managed.permission_mode.as_deref(), Some("ask"));
+
+        let recorded = state
+            .task_runtime
+            .execute_mcp_tool(task, "read_current_bot_agent_settings", json!({}))
+            .await
+            .unwrap();
+        let recorded: Value = from_str(&recorded).unwrap();
+        assert_eq!(recorded["model"], after["model"]);
+        assert_eq!(recorded["reasoningEffort"], after["effort"]);
+
+        let (status, stale) = call(&app, patch(&before, json!({"effort":"low"}))).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+
+        let prompt = format!("/api/tasks/{task}/prompts");
+        for (key, old) in [
+            ("model", "grok-4.5"),
+            ("effort", "low"),
+            ("speed", "priority"),
+            ("permissionMode", "yoloMode"),
+        ] {
+            let mut expected = after.clone();
+            expected[key] = json!(old);
+            let body = json!({"prompt": "stale", "expected": expected});
+            let (status, stale) = call(&app, post(&prompt, body)).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+        }
+
+        assert!(leader.requests("session/prompt").is_empty());
+
+        let applied = leader.requests(command);
+        assert_eq!(applied.len(), initial + 2);
+        assert_eq!(applied[initial]["value"], "grok-4.6");
+        assert_eq!(applied[initial + 1]["value"], "xhigh");
+
+        let (status, answer) = call(&app, post(&prompt, json!({"prompt":"real"}))).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(
+            leader.wait_for("session/prompt").await["prompt"][0]["text"],
+            "real"
+        );
+        assert_eq!(leader.requests(command), applied);
+
+        let (status, busy) = call(&app, patch(&after, json!({"effort":"low"}))).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{busy}");
+        assert_eq!(leader.requests(command), applied);
+    }
 
     #[tokio::test]
     async fn the_model_list_names_grok_and_creation_prompting_and_detail_run_through_the_task_surface()

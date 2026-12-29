@@ -13,11 +13,12 @@ use crate::agent::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 #[derive(Default)]
 pub(super) struct View {
     pub task: String,
+    pub(super) effort_change: Option<oneshot::Sender<Value>>,
     context: Option<ContextUsage>,
     pub(super) background: Option<mpsc::Sender<()>>,
     pub turns: Vec<Turn>,
@@ -52,6 +53,12 @@ impl View {
     }
 
     pub fn event(&mut self, client: &MuseClient, method: &str, p: &Value) -> Result<()> {
+        if method == "session/reasoningEffortChanged" {
+            if let Some(tx) = self.effort_change.take() {
+                let _ = tx.send(p["reasoningEffort"].clone());
+            }
+            return Ok(());
+        }
         let cursor = p["viewCursor"].as_str();
         if method == "item/delta" && cursor.is_none() {
             return Err(failed("Missing Muse delta cursor."));

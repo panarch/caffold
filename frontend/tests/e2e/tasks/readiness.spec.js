@@ -561,7 +561,11 @@ test("a Codex-run submit surfaces the server's refusal and keeps the draft", { t
 test("a Claude Task never looks at Codex readiness", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const detail = { ...taskDetailFixture(), provider: "claude" };
+  const detail = {
+    ...taskDetailFixture(),
+    provider: "claude",
+    permissionMode: "default",
+  };
   await installTaskApiFixture(page);
   await installAgentCatalog(page);
   await page.route(/\/api\/codex\/status(?:\?|$)/, (route) =>

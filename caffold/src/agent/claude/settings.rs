@@ -5,6 +5,7 @@
 //! carried to the running agent, so the composer and the conversation never
 //! say two different things.
 
+use crate::agent::driver::Setting;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -15,13 +16,79 @@ use super::protocol::{BASE_ARGUMENTS, StreamFrame};
 use super::{
     ANSWER_TIMEOUT, AgentCommand, ClaudeClient, ClaudeError, ClaudeTurnOptions, Input,
     Introduction, ModelOption, PermissionModeOption, PermissionModes, Session, SessionEventKind,
-    SessionState, claude_speeds, config_dir, protocol,
+    SessionState, claude_permission_mode, claude_runs_fast, claude_speeds, config_dir, protocol,
+    turn_in_the_way,
 };
 
 /// The mode that stops for every call the agent is not sure about.
 pub(super) const ASK_EACH_TIME_MODE: &str = "default";
 
 impl ClaudeClient {
+    /// Direct selections use the control channel only, including effort resets.
+    pub(in crate::agent) async fn update_settings(
+        &self,
+        task: &str,
+        change: &Setting,
+    ) -> Result<(), ClaudeError> {
+        let session = self.require_session(task).await?;
+        {
+            let state = session.state.lock().await;
+            if let Some(error) = turn_in_the_way(&state, task) {
+                return Err(error);
+            }
+        }
+
+        let mismatch = || ClaudeError::Protocol("Claude did not confirm this setting.".into());
+        match change {
+            Setting::Permission(mode) => {
+                let mode = claude_permission_mode(Some(mode)).ok_or_else(mismatch)?;
+                let answer = session
+                    .control(json!({"subtype":"set_permission_mode","mode":mode}))
+                    .await?;
+                if answer.payload["mode"] != mode {
+                    return Err(mismatch());
+                }
+
+                session.state.lock().await.permission_mode = Some(mode.into());
+            }
+            Setting::Model {
+                model,
+                effort,
+                speed,
+            } => {
+                let answer = session
+                    .control(json!({"subtype":"set_model","model":model}))
+                    .await?;
+                let resolved = answer.payload["model"]
+                    .as_str()
+                    .filter(|m| !m.is_empty())
+                    .ok_or_else(mismatch)?;
+
+                let requested = json!({"effortLevel":effort,"fastMode":claude_runs_fast(speed)});
+                let status = apply_flags(&session, requested).await?;
+                if status["applied"]["model"] != resolved {
+                    return Err(mismatch());
+                }
+
+                let mut state = session.state.lock().await;
+                state.model = Some(model.clone());
+                state.effort.clone_from(effort);
+                state.fast_mode_requested = claude_runs_fast(speed);
+            }
+            Setting::Effort(effort) => {
+                apply_flags(&session, json!({"effortLevel":effort})).await?;
+                session.state.lock().await.effort = Some(effort.clone());
+            }
+            Setting::Speed(speed) => {
+                let fast = claude_runs_fast(speed);
+                apply_flags(&session, json!({"fastMode":fast})).await?;
+                session.state.lock().await.fast_mode_requested = fast;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Bring the session to the settings a person has chosen.
     ///
     /// A Claude session takes its settings as arguments when it starts, so a
@@ -378,6 +445,34 @@ impl ClaudeClient {
     }
 }
 
+async fn apply_flags(session: &Session, flags: Value) -> Result<Value, ClaudeError> {
+    session
+        .control(json!({"subtype":"apply_flag_settings","settings":flags}))
+        .await?;
+    let status = session
+        .control(json!({"subtype":"get_settings"}))
+        .await?
+        .payload;
+    // A null flag removes the override. The model may still report its own default.
+    let effective = status.get("effective").and_then(Value::as_object);
+    let confirmed = flags.as_object().is_some_and(|fields| {
+        fields.iter().all(|(key, wanted)| match key.as_str() {
+            "effortLevel" if wanted.is_null() => {
+                effective.is_some_and(|v| v.get(key).is_none_or(Value::is_null))
+            }
+            "effortLevel" => status["applied"]["effort"] == *wanted,
+            "fastMode" => status["effective"]["fastMode"] == *wanted,
+            _ => false,
+        })
+    });
+    if !confirmed {
+        return Err(ClaudeError::Protocol(
+            "Claude did not confirm the requested flags.".into(),
+        ));
+    }
+    Ok(status)
+}
+
 fn option(mode: &str, label: &str, description: &str, dangerous: bool) -> PermissionModeOption {
     PermissionModeOption {
         mode: mode.to_string(),
@@ -517,14 +612,64 @@ fn generation(description: Option<&str>) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::super::{CLAUDE_FAST_SPEED, claude_turn_options};
-    use crate::agent::TurnStatus;
     use crate::agent::driver::{TurnOptions, TurnRejected};
+    use crate::agent::{NORMAL_SPEED, TurnStatus};
     use std::time::Duration;
 
     use serde_json::json;
 
     use super::super::test_support::*;
     use super::*;
+
+    #[tokio::test]
+    async fn direct_effort_changes_use_only_control_frames_even_on_the_next_send() {
+        let (client, runner, _events) = watching().await;
+        let before = runner.heard(SESSION).await.len();
+        for change in [
+            Setting::Model {
+                model: "haiku".into(),
+                effort: None,
+                speed: NORMAL_SPEED.into(),
+            },
+            Setting::Effort("low".into()),
+            Setting::Permission("acceptEdits".into()),
+        ] {
+            client.update_settings(SESSION, &change).await.unwrap();
+        }
+        let frames = runner.heard(SESSION).await;
+        assert!(
+            frames[before..]
+                .iter()
+                .all(|f| f["type"] == "control_request")
+        );
+        assert_eq!(
+            frames[before..]
+                .iter()
+                .filter(|f| f["request"]["subtype"] == "get_settings")
+                .count(),
+            2
+        );
+        client
+            .start_turn(
+                SESSION,
+                "real",
+                &[],
+                &ClaudeTurnOptions {
+                    effort: Some("low".into()),
+                    permission_mode: Some("acceptEdits".into()),
+                    ..options("haiku")
+                },
+            )
+            .await
+            .unwrap();
+        let frames = runner.heard(SESSION).await;
+        let users: Vec<_> = frames[before..]
+            .iter()
+            .filter(|f| f["type"] == "user")
+            .collect();
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0]["message"]["content"][0]["text"], "real");
+    }
 
     #[tokio::test]
     async fn a_model_chosen_after_the_session_started_is_told_to_the_agent() {
@@ -655,8 +800,7 @@ mod tests {
             unreachable!("asked for settings");
         };
         assert_eq!(
-            settings.speed,
-            crate::agent::NORMAL_SPEED,
+            settings.speed, NORMAL_SPEED,
             "the greeting said this session is not fast, and that is what stands"
         );
         assert_eq!(

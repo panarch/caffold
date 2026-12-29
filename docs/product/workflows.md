@@ -68,6 +68,18 @@ implemented outer lifecycle.
 10. Approvals, completion, interruption, and failures remain visible in the
    agent-owned conversation projected into Caffold.
 
+### Change the settings of a Task or Bot
+
+Open an idle Task or Bot and choose a model, reasoning effort, speed, or
+permission mode in the Composer. The selection takes effect without sending
+a message. Changing the model resets effort and speed to their defaults and
+keeps the permission mode. If the new model cannot use that mode, choose a
+compatible permission mode first. The next request uses the saved choices
+unless it specifies its own. A running turn keeps its settings.
+
+If the agent reports an error, check the settings and choose again. The external
+agent may have applied only part of the change. Caffold keeps your draft.
+
 ### Call a Bot
 
 Start a call from **Bots → Voice Chat** or **Bot details**. Choose the voice
