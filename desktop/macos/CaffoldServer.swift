@@ -135,35 +135,54 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.toolTip = "Caffold Server"
         }
 
+        item.menu = makeStatusMenu()
+        statusItem = item
+    }
+
+    private func makeStatusMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
+
         let open = actionItem("Open Caffold", action: #selector(openCaffold), key: "o")
         menu.addItem(open)
         openMenuItem = open
 
         menu.addItem(.separator())
-        menu.addItem(sectionItem("Server"))
-
         let status = makeStatusItem("Checking server...")
         menu.addItem(status)
         statusMenuItem = status
 
-        let settings = actionItem("Server Settings...", action: #selector(showServerSettings), key: ",")
+        menu.addItem(submenuItem("Remote Access", menu: makeRemoteAccessMenu()))
+        let settings = actionItem("Server Settings…", action: #selector(showServerSettings), key: ",")
         menu.addItem(settings)
         settingsMenuItem = settings
 
-        let stop = actionItem("Stop Server", action: #selector(stopServer))
-        menu.addItem(stop)
-        stopMenuItem = stop
+        menu.addItem(.separator())
+        menu.addItem(submenuItem("System Status", menu: makeSystemStatusMenu()))
+        menu.addItem(actionItem("Show Logs", action: #selector(showLogs), key: "l"))
 
+        menu.addItem(.separator())
+        let update = actionItem("Check for Updates…", action: #selector(checkForUpdates))
+        menu.addItem(update)
+        updateMenuItem = update
+        menu.addItem(actionItem("About Caffold Server", action: #selector(showAbout)))
+
+        menu.addItem(.separator())
         let restart = actionItem("Restart Server", action: #selector(restartServer))
         restart.isEnabled = false
         menu.addItem(restart)
         restartMenuItem = restart
 
-        menu.addItem(.separator())
-        menu.addItem(sectionItem("Remote Access"))
+        let stop = actionItem("Stop Server", action: #selector(stopServer))
+        menu.addItem(stop)
+        stopMenuItem = stop
+        menu.addItem(actionItem("Quit", action: #selector(quit), key: "q"))
+        return menu
+    }
+
+    private func makeRemoteAccessMenu() -> NSMenu {
+        let menu = NSMenu()
 
         let tailscaleStatus = makeStatusItem("Tailscale · Checking...")
         menu.addItem(tailscaleStatus)
@@ -182,15 +201,18 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tailscaleToggle.isEnabled = false
         menu.addItem(tailscaleToggle)
         tailscaleToggleMenuItem = tailscaleToggle
+        return menu
+    }
 
-        menu.addItem(.separator())
-        let agentsHeader = sectionItem("Agents")
+    private func makeSystemStatusMenu() -> NSMenu {
+        let menu = NSMenu()
+        let agentsHeader = NSMenuItem.sectionHeader(title: "Agents")
         menu.addItem(agentsHeader)
         agentsHeaderMenuItem = agentsHeader
         showAgentSection(shownAgentSection)
 
         menu.addItem(.separator())
-        menu.addItem(sectionItem("Integrations"))
+        menu.addItem(.sectionHeader(title: "Integrations"))
 
         let gitStatus = makeIntegrationItem("Git")
         menu.addItem(gitStatus)
@@ -203,20 +225,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let voiceStatus = makeIntegrationItem("Voice")
         menu.addItem(voiceStatus)
         voiceStatusMenuItem = voiceStatus
-
-        menu.addItem(.separator())
-        menu.addItem(sectionItem("Application"))
-
-        let update = actionItem("Check for Updates…", action: #selector(checkForUpdates))
-        menu.addItem(update)
-        updateMenuItem = update
-
-        menu.addItem(actionItem("About Caffold Server", action: #selector(showAbout)))
-        menu.addItem(actionItem("Show Logs", action: #selector(showLogs), key: "l"))
-        menu.addItem(actionItem("Quit", action: #selector(quit), key: "q"))
-
-        item.menu = menu
-        statusItem = item
+        return menu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -253,16 +262,16 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
-    private func sectionItem(_ title: String) -> NSMenuItem {
+    private func submenuItem(_ title: String, menu: NSMenu) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
+        menu.autoenablesItems = false
+        item.submenu = menu
         return item
     }
 
     private func makeStatusItem(_ title: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
-        item.indentationLevel = 1
         return item
     }
 
@@ -273,7 +282,6 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
-        item.indentationLevel = 1
         return item
     }
 
