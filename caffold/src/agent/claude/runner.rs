@@ -297,6 +297,7 @@ mod mock {
 
     struct MockSession {
         mcp_servers: Vec<Value>,
+        during_mcp_registration: Vec<Value>,
         mcp_error: Option<String>,
         spawn: SpawnRequest,
         /// What this session answers when it is greeted.
@@ -399,6 +400,7 @@ mod mock {
                 session.to_string(),
                 MockSession {
                     mcp_servers,
+                    during_mcp_registration: Vec::new(),
                     mcp_error: None,
                     spawn,
                     hello,
@@ -499,6 +501,12 @@ mod mock {
                 } else if frame["request"]["subtype"] == "mcp_status" {
                     serde_json::json!({"response":{"mcpServers":existing.mcp_servers}})
                 } else if frame["request"]["subtype"] == "mcp_set_servers" {
+                    for event in existing.during_mcp_registration.drain(..) {
+                        let _ = existing
+                            .agent
+                            .send(RecoveryOutput::Frame(event.to_string()));
+                    }
+
                     if let Some(error) = existing.mcp_error.take() {
                         serde_json::json!({"response":{"errors":{"caffold":error}}})
                     } else {
@@ -790,6 +798,16 @@ mod mock {
                 .get_mut(id)
                 .unwrap()
                 .mcp_servers = servers;
+        }
+
+        pub(in crate::agent::claude) async fn during_mcp_registration(
+            &self,
+            id: &str,
+            events: Vec<Value>,
+        ) {
+            let mut state = self.0.state.lock().await;
+            let session = state.sessions.get_mut(id).unwrap();
+            session.during_mcp_registration = events;
         }
 
         pub(crate) async fn fail_next_mcp_connection(&self, id: &str, message: &str) {

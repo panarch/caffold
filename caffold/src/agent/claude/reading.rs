@@ -21,10 +21,10 @@ use super::protocol::{
 use super::runner::SessionEvents;
 use super::translate::{answers_tool_calls, block_so_far, message_items};
 use super::{
-    ActivityStatus, Answers, ApprovalDecision, ApprovalDetail, ApprovalRequest, ClaudeClient,
-    ClaudeRuntimeEvent, ControlRequestFrame, ConversationItem, Input, Introduction, ItemKind,
-    MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, Reading, ReplyText,
-    ResultFrame, Session, SessionActivity, SessionEventKind, StreamFrame, SystemFrame,
+    ActivityStatus, Answers, ApprovalDecision, ApprovalDetail, ApprovalRequest, BackgroundTasks,
+    ClaudeClient, ClaudeRuntimeEvent, ControlRequestFrame, ConversationItem, Input, Introduction,
+    ItemKind, MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, Reading,
+    ReplyText, ResultFrame, Session, SessionActivity, SessionEventKind, StreamFrame, SystemFrame,
     ThreadStatus, TokenCount, TokenUsage, TurnStatus, UnownedTurn, UnownedTurnEvent,
     compaction_item, end_active_turn, move_unowned_turn, now_ms, parse_timestamp_ms, place_item,
     protocol, status_of, take_up_turn, transcript, turn_status_of,
@@ -444,6 +444,15 @@ impl ClaudeClient {
     /// task: a missed end would otherwise leave the work showing as running.
     async fn handle_background_tasks(&self, session: &Arc<Session>, system: SystemFrame) {
         let Some(tasks) = system.tasks.as_ref().and_then(Value::as_array) else {
+            // Keep the last known presence, but a partial report cannot
+            // establish that only local commands are still running.
+            {
+                let mut state = session.state.lock().await;
+                if state.background_tasks.is_active() {
+                    state.background_tasks = BackgroundTasks::Other;
+                }
+            }
+
             self.publish(ClaudeRuntimeEvent::Diagnostic {
                 message: format!(
                     "claude {} reported its background tasks without listing them",
@@ -452,18 +461,31 @@ impl ClaudeClient {
             });
             return;
         };
-        let background_work = !tasks.is_empty();
+
+        let background = match tasks.as_slice() {
+            [] => BackgroundTasks::None,
+            tasks if tasks.iter().all(|task| task["task_type"] == "local_bash") => {
+                BackgroundTasks::LocalCommands
+            }
+            _ => BackgroundTasks::Other,
+        };
+
+        // A command can outlive a subagent. Keep the new classification
+        // even when the Task's background indicator stays on.
         {
             let mut state = session.state.lock().await;
-            if state.background_work == background_work {
+            let previous = state.background_tasks;
+            state.background_tasks = background;
+
+            if previous.is_active() == background.is_active() {
                 return;
             }
-            state.background_work = background_work;
         }
+
         self.report(
             &session.id,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: BackgroundWork::detached(background_work),
+                background_work: BackgroundWork::detached(background.is_active()),
             },
         );
     }
@@ -1057,7 +1079,7 @@ impl ClaudeClient {
             };
             (
                 end_active_turn(&mut state, status, exited_at_ms),
-                state.background_work,
+                state.background_tasks.is_active(),
             )
         };
 
@@ -1245,8 +1267,8 @@ mod tests {
     use super::super::protocol::MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION;
     use super::super::runner::MockRunnerHandle;
     use super::super::{
-        ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ClaudeTurnOptions, SessionState,
-        UnownedTurn, status_of, transcript,
+        BackgroundTasks, ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ClaudeTurnOptions,
+        SessionState, UnownedTurn, status_of, transcript,
     };
     use crate::agent::BackgroundWork;
     use crate::agent::{
@@ -2516,7 +2538,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_set_sent_without_its_tasks_changes_nothing() {
+    async fn a_set_sent_without_its_tasks_does_not_invent_background_work() {
         let (client, runner, mut events) = watching().await;
 
         runner
@@ -2532,9 +2554,33 @@ mod tests {
         assert!(!conversation.background_work.is_active());
     }
 
-    /// Claude's whole set of background tasks, as it sends it.
-    fn background_tasks_frame(tasks: Value) -> Value {
-        json!({ "type": "system", "subtype": "background_tasks_changed", "tasks": tasks, "uuid": "tasks-1", "session_id": SESSION })
+    #[tokio::test]
+    async fn an_incomplete_list_preserves_presence_but_no_longer_identifies_the_commands() {
+        let (client, runner, mut events) = watching().await;
+        let session = client.require_session(SESSION).await.unwrap();
+
+        runner
+            .say(
+                SESSION,
+                background_tasks_frame(json!([background_command()])),
+            )
+            .await;
+        next_session_event(&mut events, "background work change").await;
+
+        assert_eq!(
+            session.state.lock().await.background_tasks,
+            BackgroundTasks::LocalCommands
+        );
+
+        runner
+            .say(SESSION, background_tasks_frame(json!(null)))
+            .await;
+        next_diagnostic(&mut events).await;
+
+        assert_eq!(
+            session.state.lock().await.background_tasks,
+            BackgroundTasks::Other
+        );
     }
 
     /// A command Claude runs in the background, as its set lists it.
@@ -2632,17 +2678,6 @@ mod tests {
         launch.id
     }
 
-    /// Claude saying a background task finished.
-    fn report_frame(task_id: &str) -> Value {
-        json!({
-            "type": "system",
-            "subtype": "task_notification",
-            "task_id": task_id,
-            "status": "completed",
-            "session_id": SESSION,
-        })
-    }
-
     /// What the agent has filed of the turn that launched the subagent.
     fn filed_launch(launch: &str) -> String {
         format!(
@@ -2655,13 +2690,6 @@ mod tests {
     /// prompt of a turn it began on its own.
     fn filed_report(launch: &str, task_id: &str) -> String {
         filed_report_after(&filed_launch(launch), task_id)
-    }
-
-    /// What the agent has `filed` so far, followed by the report on `task_id`
-    /// as the prompt of a turn it began on its own.
-    fn filed_report_after(filed: &str, task_id: &str) -> String {
-        let report = json!({ "type": "user", "uuid": "report-1", "timestamp": "2026-09-19T02:58:50.681Z", "promptSource": "sdk", "origin": { "kind": "task-notification" }, "message": { "role": "user", "content": format!("<task-notification>\n<task-id>{task_id}</task-id>\n<status>completed</status>\n</task-notification>") } });
-        format!("{filed}{report}\n")
     }
 
     /// Wait until the session's state reads the way `settled` says.

@@ -398,11 +398,10 @@ no stop control for single background tasks, so Claude's interrupt ends its
 background agents too. Deny and stop leaves the queue in place, because an
 approval answer has no way to hand a cancelled message back.
 
-A prompt sent while Claude works but runs no turn, as when only a subagent it
-backgrounded is working, starts a new turn. A turn requested while Claude is in
-one of its own is held until that turn is named and then refused as already
-running, so the prompt is steered into it; a turn that cannot be named refuses
-new turns until its result.
+When [Caffold's tools](#caffold-served-tools-and-worktrees) are ready, a prompt
+can start a new turn while only a background subagent is working. If Claude
+has started a turn of its own, Caffold waits for its name and steers the
+prompt into it. A turn that cannot be named refuses new turns until its result.
 
 The runner stops after ten minutes without a backend subscriber, ending its
 children and removing its socket. An explicit Claude runtime restart does the
@@ -1191,12 +1190,20 @@ each agent's native extension point.
   subscription before an idle prompt.
 - Claude receives `/api/claude/mcp` through `mcp_set_servers` on the private
   stream-json channel. Before starting a turn the driver reads `mcp_status`.
-  A fresh, resumed or reattached child needs a new Task binding at its first
-  idle prompt. A disconnected server also needs a fresh binding. Caffold
-  checks both per-server errors and the connected endpoint, binding and
-  role-specific tool names. If preparation fails or exceeds 30 seconds, the
-  prompt stays unsent. An active turn can still be steered without replacing
-  its MCP client.
+  Caffold reuses a connected server only when its endpoint, current Task
+  binding and role-specific tool names match. A fresh, resumed or reattached
+  child needs a new binding even if the tool names match.
+
+  An idle Claude session can refresh its tools while background commands run
+  if its latest `background_tasks_changed` list identifies every task as
+  `local_bash` (including Monitor commands). Other or unknown background work
+  blocks replacement. The runner checkpoint records only whether work remains,
+  so the driver needs Claude's list after reattachment to recognize commands.
+  Caffold checks per-server errors and verifies the connection after registration.
+  If a command opens a report turn during registration, Caffold keeps the
+  verified binding and checks which turn should receive the prompt. Steering
+  uses the existing connection. If preparation fails or exceeds 30 seconds,
+  the prompt stays unsent.
 - Grok receives Caffold's authenticated HTTP MCP server at `/api/grok/mcp`,
   declared on session start and load with a header bound to the Task before
   the session exists; the binding stays bound while the session is open. The
@@ -1230,7 +1237,7 @@ already running at attachment. Antigravity, Muse and Goose compare their stored
 digest with the current catalog. Antigravity reloads its native session in a
 fresh child process.
 
-Active turns, background work and system errors defer the refresh.
+For Muse, active turns, background work and system errors defer the refresh.
 Another Muse client can also prevent release. If the existing tools remain
 usable, Caffold sends the prompt with those tools and retries the refresh
 at the next idle prompt. If Muse releases the session but cannot resume it,

@@ -303,12 +303,12 @@ struct SessionState {
     /// A result delivered during reattachment supersedes the running-turn
     /// snapshot in the hello, even while we are reading its transcript.
     result_observed: bool,
-    /// Whether the set of background tasks Claude last sent holds any.
+    /// What Claude is running in the background.
     ///
     /// Claude sends the whole set whenever it changes and again right after
     /// every `initialize`, so the newest set stands on its own. The set is the
     /// process's own: an ended session has none.
-    background_work: bool,
+    background_tasks: BackgroundTasks,
     /// Tool calls waiting on their results.
     calls: ToolCalls,
     /// How many blocks of each message the agent has finished.
@@ -432,6 +432,21 @@ impl SessionActivity {
             "requires_action" => Some(Self::RequiresAction),
             _ => None,
         }
+    }
+}
+
+/// Caffold allows MCP replacement alongside known local commands.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum BackgroundTasks {
+    #[default]
+    None,
+    LocalCommands,
+    Other,
+}
+
+impl BackgroundTasks {
+    fn is_active(self) -> bool {
+        self != Self::None
     }
 }
 
@@ -1415,7 +1430,9 @@ impl ClaudeClient {
                 .map(preview_of)
                 .unwrap_or_default(),
             status: status_of(&state),
-            background_work: BackgroundWork::detached(state.background_work && !state.ended),
+            background_work: BackgroundWork::detached(
+                state.background_tasks.is_active() && !state.ended,
+            ),
             cwd: introduction
                 .cwd
                 .clone()
@@ -2250,6 +2267,48 @@ mod test_support {
             "subtype": "session_state_changed",
             "state": state,
         })
+    }
+
+    pub(super) fn background_tasks_frame(tasks: Value) -> Value {
+        json!({
+            "type": "system",
+            "subtype": "background_tasks_changed",
+            "tasks": tasks,
+            "uuid": "tasks-1",
+            "session_id": SESSION,
+        })
+    }
+
+    pub(super) fn report_frame(task_id: &str) -> Value {
+        json!({
+            "type": "system",
+            "subtype": "task_notification",
+            "task_id": task_id,
+            "status": "completed",
+            "session_id": SESSION,
+        })
+    }
+
+    /// The transcript so far, followed by the report that opens Claude's own turn.
+    pub(super) fn filed_report_after(filed: &str, task_id: &str) -> String {
+        let content = [
+            "<task-notification>",
+            &format!("<task-id>{task_id}</task-id>"),
+            "<status>completed</status>",
+            "</task-notification>",
+        ]
+        .join("\n");
+
+        let report = json!({
+            "type": "user",
+            "uuid": "report-1",
+            "timestamp": "2026-09-19T02:58:50.681Z",
+            "promptSource": "sdk",
+            "origin": { "kind": "task-notification" },
+            "message": { "role": "user", "content": content },
+        });
+
+        format!("{filed}{report}\n")
     }
 
     pub(super) fn assistant_frame(id: &str, content: Value) -> Value {
