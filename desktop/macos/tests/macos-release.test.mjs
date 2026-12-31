@@ -205,7 +205,6 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(browser, /shard: \[1, 2\]/);
   assert.match(browser, /shard_total: \[2\]/);
   assert.match(browser, /- project: webkit\n\s+browser: webkit\n\s+shard: 1\n\s+shard_total: 1/);
-  assert.match(browser, /if: matrix\.browser == 'webkit'\n\s+run: npx playwright install --with-deps webkit/);
   assert.match(
     browser,
     /npm run test:e2e -- --project=\$\{\{ matrix\.project \}\} --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.shard_total \}\}/,
@@ -354,6 +353,37 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.doesNotMatch(siteCall, /secrets:|environment:|steps:/);
   assert.ok(workflowStep(macos, "Prepare the website").includes("version: ${{ steps.metadata.outputs.version }}"));
   assert.doesNotMatch(source + macos, /refs\/heads\/site/);
+});
+
+test("the WebKit job stages cached downloads for APT and runs the install even on a cache hit", () => {
+  const browser = workflowJob(
+    readFileSync(resolve(repoRoot, ".github/workflows/browser-tests.yml"), "utf8"),
+    "browser",
+  );
+  const key = workflowStep(browser, "Select WebKit package cache");
+  const cache = workflowStep(browser, "Cache WebKit package downloads");
+  const stage = workflowStep(browser, "Stage cached packages for APT verification");
+  const install = workflowStep(browser, "Install WebKit");
+  const collect = workflowStep(browser, "Collect WebKit package downloads");
+
+  const steps = [key, cache, stage, install, collect];
+  const positions = steps.map((step) => browser.indexOf(step));
+  assert.deepEqual(positions, positions.toSorted((a, b) => a - b));
+  for (const step of steps) {
+    assert.match(step, /if: matrix\.browser == 'webkit'/);
+  }
+
+  assert.match(key, /playwright-core\/package\.json/);
+  assert.ok(cache.includes("path: ${{ runner.temp }}/webkit-debs"));
+  assert.ok(cache.includes("key: ${{ steps.webkit-key.outputs.prefix }}${{ steps.webkit-key.outputs.week }}"));
+  assert.ok(cache.includes("restore-keys: ${{ steps.webkit-key.outputs.prefix }}"));
+  assert.match(stage, /-type f -name '\*\.deb'/);
+  assert.match(stage, /-t \/var\/cache\/apt\/archives\/partial\b/);
+  assert.match(install, /if: matrix\.browser == 'webkit'$/m);
+  assert.match(install, /run: npx playwright install --with-deps webkit$/m);
+  assert.doesNotMatch(install, /continue-on-error/);
+  assert.match(collect, /steps\.webkit-cache\.outputs\.cache-hit != 'true'/);
+  assert.match(collect, /find \/var\/cache\/apt\/archives -maxdepth 1 -type f -name '\*\.deb'/);
 });
 
 test("Website Release selects a build only on direct dispatch and publishes through one protected job", () => {

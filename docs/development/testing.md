@@ -239,6 +239,13 @@ record traces. For a targeted diagnostic run, enable tracing explicitly with
 `--trace on`. The ordinary local command still runs the complete tagged suite in
 one Playwright invocation.
 
+The WebKit job caches Ubuntu `.deb` downloads by distribution, architecture
+and locked Playwright version. It refreshes the cache weekly and can reuse
+earlier downloads. Each run calls `npx playwright install --with-deps webkit`.
+APT checks restored files in `archives/partial/` against its package index
+and fetches missing or changed packages. The index update and browser
+download still need network access.
+
 Test-server ports belong to individual Playwright runs, including runs in other
 worktrees. Do not stop a process merely because it owns a port used by an older
 test command; let Playwright shut down its own server, or retry a failed run.

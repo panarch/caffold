@@ -59,10 +59,49 @@ jobs:
         run: npx playwright install chromium
         working-directory: frontend
 
+      - name: Select WebKit package cache
+        if: matrix.browser == 'webkit'
+        id: webkit-key
+        working-directory: frontend
+        run: |
+          source /etc/os-release
+          playwright=$(node -p "require('playwright-core/package.json').version")
+          echo "prefix=webkit-debs-v1-$VERSION_CODENAME-$(dpkg --print-architecture)-$playwright-" >> "$GITHUB_OUTPUT"
+          # Refresh the immutable cache weekly as Ubuntu publishes updates.
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WebKit package downloads
+        if: matrix.browser == 'webkit'
+        id: webkit-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/webkit-debs
+          key: ${{ steps.webkit-key.outputs.prefix }}${{ steps.webkit-key.outputs.week }}
+          restore-keys: ${{ steps.webkit-key.outputs.prefix }}
+
+      - name: Stage cached packages for APT verification
+        if: matrix.browser == 'webkit'
+        run: |
+          cache="$RUNNER_TEMP/webkit-debs"
+          if [[ -d "$cache" ]]; then
+            # APT verifies files in partial/ against the package index.
+            # Keep unused versions out of the next cache.
+            mv "$cache" "$cache-restored"
+            find "$cache-restored" -maxdepth 1 -type f -name '*.deb' \
+              -exec sudo install -o _apt -m 600 -t /var/cache/apt/archives/partial -- {} +
+          fi
+
       - name: Install WebKit
         if: matrix.browser == 'webkit'
         run: npx playwright install --with-deps webkit
         working-directory: frontend
+
+      - name: Collect WebKit package downloads
+        if: matrix.browser == 'webkit' && steps.webkit-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/webkit-debs"
+          find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' \
+            -exec cp -t "$RUNNER_TEMP/webkit-debs" -- {} +
 
       - name: Build the browser test server
         run: cargo build --locked
