@@ -47,9 +47,10 @@ The installer starts Caffold as a systemd user service at
 
 ### Connect a browser
 
+Open Caffold at the address you plan to use, even on the host itself.
 Run `caffold auth pair` on the host or choose **Devices → Add Device…** from
-the Caffold menu bar on macOS. Enter the pairing key in your browser within
-five minutes.
+the Caffold menu bar on macOS. Enter the single-use key in that browser
+within five minutes.
 
 To connect another browser, choose **Settings → Devices → Add device** in a
 registered browser.
@@ -64,16 +65,20 @@ the same server, so there is no repository to sync or session to transfer.
 
 ```text
 Browser or installed PWA
-    │  Local URL or Tailscale HTTPS
+    │  Local URL or HTTPS
     ▼
 Caffold server on Mac or Linux
     ├── Native coding agents
     └── Git repos and worktrees
 ```
 
-The host must stay awake and reachable. Tailscale Serve can be configured
-on the host under **Settings → Remote Access**. Other devices on your
-tailnet can connect using the private HTTPS URL or QR code shown there.
+The host must stay awake and reachable. To connect from another device,
+use your own HTTPS address or set up Tailscale Serve on the host under
+**Settings → Remote Access**. The URL and QR code there open the private
+Tailscale address. Each browser still needs to register.
+
+Only register devices you trust to run commands on your host. If you provide
+the HTTPS address, see the [proxy and device requirements](docs/architecture/security-and-approvals.md#trust-boundary).
 
 ## Working with Caffold
 
@@ -157,7 +162,7 @@ See [calling a Bot](docs/product/workflows.md#call-a-bot).
 
 - [User manual](https://caffold.dev/en/docs/) and [Get Started](https://caffold.dev/en/get-started/)
 - [Current product status](docs/product/status.md) and [workflows](docs/product/workflows.md)
-- [Product vision](docs/product/vision.md) and [roadmap](docs/product/roadmap.md)
+- [Product vision](docs/product/vision.md)
 - [Architecture overview](docs/architecture/overview.md) and [agent runtimes](docs/architecture/agent-runtimes.md)
 - [Contributing](CONTRIBUTING.md) and [testing](docs/development/testing.md)
 

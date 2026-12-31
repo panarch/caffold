@@ -12,9 +12,9 @@ boundaries.
   **Settings → About Caffold**, and the install script's Linux installation
   from **Settings → About Caffold**, through an agent Task, with the previous
   version restored when the new one does not start;
-- device registration for browser and PWA access on the trusted host and
-  over tailnet-only Tailscale Serve, with pairing from an existing browser,
-  the macOS menu bar, or `caffold auth pair`;
+- [browser and PWA registration](workflows.md#connect-another-browser)
+  on the host or over HTTPS, with individual revocation, device
+  names and an authentication log in **Settings → Devices**;
 - responsive **Settings → Remote Access** status, private URL/QR handoff, and
   localhost-only control of Caffold's Tailscale Serve mappings;
 - [web previews](workflows.md#review-a-web-preview) created by Bots and Tasks,
@@ -46,17 +46,22 @@ boundaries.
   with worktree moves carried out by forking the session;
 - native Antigravity CLI integration through ACP, shared CLI sign-in,
   account model discovery, and runner recovery across backend replacement;
+- GitHub Copilot CLI through its official SDK, with a separate adapter
+  per active Task and the CLI's own account and approval policies;
+- Muse Code through the user's shared session daemon, with native
+  conversation history and background tool status;
 - Goose CLI over ACP for local and cloud providers configured in Goose, with
-  server-wide picker choices and per-Task model changes between turns.
+  server-wide picker choices and per-Task model changes between turns;
+- [settings changes for idle Tasks and Bots](workflows.md#change-the-settings-of-a-task-or-bot)
+  through the Composer or Caffold's MCP tools without starting a turn;
 - shared prompts, active-turn steering, interruption, command and permission
   approvals, file and image attachments, model/effort/permission choices, and
   voice input in the Conversation surface;
 - an optional provider-neutral Markdown current plan in each Task working
   directory, with live checklist progress and read-only Plan/Checklist viewing
   above the follow-up Composer;
-- Notes shared by every Task, which agents create, read, rename, move, rewrite,
-  and delete through Caffold's Notes tools and people read as a tree in the
-  Notes tab;
+- Notes shared across Bots and Tasks, which agents maintain through
+  Caffold's Notes tools and people read in the Notes tab;
 - agent-owned model and permission semantics rather than Caffold-defined
   provider profiles;
 - keyboard navigation outside editing fields — action codes, scroll-area
@@ -97,9 +102,9 @@ boundaries.
 - one-time and recurring [Bot schedules](../architecture/agent-runtimes.md#bot-schedules)
   with a read-only history of prompt submission attempts and a monthly calendar
   for one Bot or for every Bot.
-- per-browser Web Push for turn outcomes, pending approvals and messages an
-  agent sends while working. Agents can mute successful completion when they
-  delegate a turn.
+- per-browser Web Push for turn outcomes, pending approvals, messages an
+  agent sends while working, and new device registrations. Agents can mute
+  successful completion when they delegate a turn.
 - responsive desktop, foldable, tablet, and phone layouts.
 
 ## Current boundaries
@@ -109,19 +114,20 @@ boundaries.
 - Antigravity requires a pending native permission to be answered or the turn
   stopped before it accepts another prompt.
 - A Task belongs to one agent. It cannot switch agents in place.
-- The agents do not share one synthetic runtime. Codex owns its app-server
-  threads; Claude owns its transcript and CLI behavior; Grok's leader owns its
-  sessions and turns; Antigravity owns its native trajectory and ACP controls;
-  Caffold owns only the product state and process glue
-  each integration needs.
+- Each [agent runtime](../architecture/agent-runtimes.md#runtime-comparison)
+  owns its conversation history and execution state.
 - Support does not imply feature identity. Caffold shares a control or display
   concept only where its semantics have been verified for every agent that
   offers it and otherwise keeps the behavior agent-specific.
-- Deployment is limited to a trusted host reached locally or through a trusted
-  private network; direct public-internet exposure is not supported.
-- Git and GitHub surfaces are read/review-oriented. Caffold does not expose
-  stage, commit, checkout, merge, rebase, reset, stash, publication, or review
-  mutation controls.
+- One person controls the host. Registered browsers share access to its
+  workspace and terminals. Caffold can configure private Tailscale Serve.
+  To reach Caffold over the internet, the operator provides an
+  [HTTPS reverse proxy](../architecture/security-and-approvals.md#trust-boundary)
+  and controls how clients reach it.
+- [Git Log can fetch the default branch](../architecture/security-and-approvals.md#git-mutations).
+  Git and GitHub review have no controls for staging, committing, switching
+  branches, merging, rebasing, resetting, stashing, publishing or submitting
+  reviews.
 - Worktree isolation is explicit. A person can ask for work to continue in
   the new worktree in the same request. Starting a Task from Issue or Pull
   Request detail prepares its worktree and waits for the next prompt.
@@ -134,8 +140,6 @@ boundaries.
   screen shows; the [Terminals](../architecture/terminal.md) architecture owns
   the exact rules.
 - Review uses unified diffs without durable hunk comments or annotations.
-- Caffold does not duplicate an agent's conversation or canonical lifecycle
-  state as a local source of truth.
 - Current plans are filesystem documents rather than database or native agent
   Plan-mode state. Caffold does not edit them, archive their history, select a
   provider Plan mode, or replace Composer conversation with structured
@@ -145,7 +149,7 @@ boundaries.
   delivery queue, provider retry, or startup catch-up.
 - Agents can read and restore earlier bodies of an existing Note. Deleting a
   Note permanently removes its body history. The workflow is defined
-  in [Product Workflows](workflows.md#keep-notes-through-a-task).
+  in [Product Workflows](workflows.md#keep-notes-through-a-bot-or-task).
 
 ## Supported scenarios
 
@@ -155,10 +159,8 @@ The current product supports these flows:
    an available Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose model, and see live repository/worktree context.
 2. Continue, steer, interrupt, and approve real work through the selected
    agent's native runtime without changing the Task's agent.
-3. Reconnect the Caffold backend to an active Codex daemon thread, a
-   runner-held Claude session, a leader-held Grok session, or a runner-held
-   Antigravity or Goose session without replacing
-   the agent-owned conversation.
+3. Reconnect after backend replacement to a surviving Codex or Muse daemon,
+   Grok leader, or runner-held Claude, Antigravity, Copilot or Goose session.
 4. Select a repository Section or Task and review files, diffs, Git state, and
    GitHub context on desktop, foldable, tablet, and phone layouts.
 5. Approve or deny a command or permission request and see the canonical
@@ -173,8 +175,10 @@ The current product supports these flows:
    review state without remembering a terminal session.
 10. Open a Task's or Section's shell in the browser, leave it running, and pick
     it up again from another device with its screen restored.
-11. Ask an agent in any Task to save, organize, or reuse a Note, and read the
+11. Ask a Bot or Task to save, organize, or reuse a Note, and read the
     result in Notes.
+12. Ask a Bot to delegate work, follow the linked Task on the workspace
+    board, and return to its conversation to inspect the result.
 
 The detailed ownership and lifecycle differences are documented in
 [Agent runtimes](../architecture/agent-runtimes.md).

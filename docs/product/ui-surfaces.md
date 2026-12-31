@@ -465,8 +465,7 @@ restart, and recovery guidance lives in Codex Settings. The workspace
 navigation, the Settings list, the Tasks home, and New Task show no Codex
 state, and Settings opens on its usual first page whatever that state is. A
 Codex Task stays readable and its composer usable; a Codex-run submit is
-refused by the server with the blocking cause, shown in the composer. Claude,
-Grok, Antigravity, and Goose Tasks, and their creation, never consult Codex readiness.
+refused by the server with the blocking cause, shown in the composer.
 
 Only the Task store — shared by every agent — takes the Tasks surface over
 while its migration blocks operations, with its own retry lifecycle.
@@ -1116,11 +1115,9 @@ retained external context. The implementation contract is defined in
 
 ## Notes
 
-Notes are Markdown documents that agents keep for the person across Tasks.
-Every Task's agent reaches the same Notes; they do not belong to a Task,
-Section, or repository. Agents create, read, rename, move, rewrite, and delete
-Notes and their directories through Caffold's Notes tools when the person asks.
-The Notes surface only reads them.
+Bots and Tasks share one tree of Markdown Notes across workspaces and
+repositories. Agents [maintain Notes](workflows.md#keep-notes-through-a-bot-or-task)
+through Caffold's tools. The Notes surface is read-only.
 
 - The navigation pane shows the Notes tree in the shared File Tree:
   directories before Notes, each ordered by name, independent of the Files
@@ -1144,12 +1141,11 @@ The Notes surface only reads them.
 - The Note header shows its name on one line and an Info button at its end.
   Above the Note's Markdown, and scrolling with it, are the directories that
   hold the Note, when it is not at the top of the tree. The Info button opens
-  the Note's details, which read as Task details does: the Note's name, the
-  directories that hold it, when it last changed and was created, the Task that
-  created it, and, when a different Task changed it last, that Task. An active
-  Task links to its Conversation. A Task archived since then shows its name
-  marked archived, and a Task deleted since then is named as deleted; neither
-  has a link.
+  Note's details. They show its name, directories, creation and modification
+  times, and the Bot or Task that created it. If another conversation made
+  the last change, it appears too. Active entries link to the Bot or Task.
+  Archived Tasks show their name and status. Deleted Tasks are marked as
+  deleted. Neither has a link.
 - Below those details are Copy path, Copy Markdown, and Download, each a row
   with an icon, its label, and a line saying what it does. Copy path puts the
   names of the directories that hold the Note and the Note's name, joined by
@@ -1422,8 +1418,8 @@ Remote Access projects the backend-owned Tailscale state and Caffold Serve
 operation. Localhost can enable, disable or retry the main and preview
 mappings together. A preview connection failure leaves a working main URL
 visible. If only one connection is disabled, use Disable again to stop the
-remaining one. Tailnet-origin browsers are read-only, still receive the same ready
-address, and render the server-produced QR SVG for that exact canonical URL.
+remaining one. On a remote address the Serve controls are read-only. The
+page still shows the ready address and the server's QR code for that URL.
 Browser request progress and transport errors remain separate from that
 canonical status, so a failed refresh retains the last server-reported state
 for context but disables Serve controls until a later status response
@@ -1497,6 +1493,3 @@ The browser UI does not provide:
   history and restore;
 - native agent Plan-mode selection or structured clarification forms;
 - changing an existing Task's agent in place.
-
-Planned additions belong in the [Roadmap](roadmap.md), not in this description
-of implemented surfaces.

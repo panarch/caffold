@@ -19,9 +19,9 @@ contract it owns.
   longer exists.
 - Rewrite the affected explanation when behavior changes. Do not retain the old
   explanation and append a correction, exception, or change narrative after it.
-- Describe implemented behavior in current-state documents. Planned behavior
-  belongs in the roadmap, and change rationale belongs in the Issue, Pull
-  Request, commit history, or an explicitly owned design record.
+- Describe implemented behavior in current-state documents. Change rationale
+  belongs in the Issue, Pull Request, commit history, or an explicitly owned
+  design record.
 - Use direct, stable terms from the product and implementation. Do not repeat a
   claim in several approximate forms merely to make the text sound safer.
 
@@ -38,7 +38,7 @@ document's subject. Within those purposes, every normative fact must have one
 owning document.
 
 - Product documents own supported behavior, workflows, and surfaces at their
-  declared level. Only the roadmap owns planned product direction.
+  declared level.
 - The user manual owns the procedures a person follows to install, set up, and
   use Caffold, and explains supported behavior as a user meets it. It states
   what a user needs from a product contract without restating the contract's

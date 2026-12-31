@@ -25,9 +25,9 @@ phone.
 
 ## The basic idea
 
-The Mac runs Caffold, the selected coding agent, and Git. A browser or installed
-PWA on any device shows the same Caffold Tasks and lets the developer continue
-the loop:
+My Mac or Linux host runs Caffold, the selected coding agent, and Git.
+I can open the same Task in a registered browser or installed PWA on
+another device and pick up where I left off.
 
 ```text
 ask for work
@@ -37,10 +37,13 @@ ask for work
     -> inspect again
 ```
 
-Git remains the source of truth for code. The selected agent remains the
-source of truth for its conversation and execution. Caffold's job is to keep
-those pieces connected and readable, not to create a second version of either
-one.
+Sometimes the work spans several Tasks. I can discuss a feature with a Bot,
+ask it to delegate implementation and review to different agents, and follow
+both Tasks on the workspace board. When a Bot reports that the work is ready,
+I can open the linked Task and read the actual diff.
+
+Git remains the source of truth for code. Each agent owns its conversation
+and execution. Caffold connects that evidence to the work I asked for.
 
 ## The model and harness belong together
 
@@ -49,13 +52,10 @@ exist, how context is gathered, how permissions are requested, how a turn is
 steered or interrupted, how sessions survive, and how new capabilities reach
 the user. That behavior is a material part of the agent.
 
-Caffold therefore supports Codex, Claude Code, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose through separate
-native drivers. It connects to Codex app-server as Codex's own clients do,
-drives Claude Code through the CLI protocol and transcript Claude itself owns,
-and reaches Grok through the leader and stdio agent protocol the Grok CLI
-itself uses. Antigravity uses its official ACP agent and native conversation
-store. Caffold adds the supervision required by its host lifecycle, but
-does not replace any of those harnesses with a generic one.
+Caffold connects to each supported harness through its own driver. For
+example, Codex keeps threads in its app-server, while Claude Code writes
+its own transcripts. The driver knows how to reopen the conversation and
+how to ask the running agent what still needs attention.
 
 The interface shares only concepts that have a stable Caffold meaning—Task,
 Conversation, turn, activity, approval, and review context. Agent-specific
@@ -89,32 +89,28 @@ foldable, and tablet are first-class ways to use the whole workspace. A phone
 shows less at once, but it stays connected to the same Task and workflow rather
 than becoming a separate lightweight product.
 
-Caffold is meant to remain self-hosted as that access expands: execution,
-repositories, credentials, and data stay on a host the developer controls. A
-Caffold-operated managed service is not planned.
+Caffold is self-hosted. The developer controls the machine that runs the
+agents, holds the repositories, and uses their credentials. Registering
+another browser gives that same person another way to direct the work.
 
 ## What should stay true as it grows
 
-Caffold is not an autonomous agent orchestrator. The developer is expected to
-read, judge, and redirect the work. A Task belongs to one agent rather than
-silently changing harnesses mid-conversation.
+Bots can delegate work, follow Tasks, and act on a schedule while the
+browser is closed. The developer can inspect those instructions, review
+the results, and redirect the work. Each Task stays with one agent.
+[Continuing with another agent](workflows.md#continue-with-another-agent)
+opens a separate Task with access to the earlier history.
 
-It is also not trying to reproduce an IDE, terminal emulator, agent harness, or
-full Git and GitHub client on every screen; the one shell each Task or Section
-keeps is a place to check the agent's work, not a replacement for a terminal
-app. Direct controls belong in Caffold when they make a repeated review step
-clearer or safer. Everything else can stay with the selected agent and the
-existing developer tools.
+Direct controls belong in Caffold when they make a repeated review step
+clearer or safer. For example, I can use the shell in a Task or Section to
+check a result myself, leave it running, and return from another device.
+Specialized editing and repository operations can stay with the selected
+agent and my existing tools.
 
 Every action Caffold offers works from the keyboard. A control only a pointer
 can reach is a defect to fix, not an exception to document. The keyboard is one
 complete way to work rather than a required one: touch and voice reach the
 same Task on screens without a keyboard.
-
-Today Caffold assumes one trusted user, one trusted host, and local or
-tailnet-only access. The roadmap includes fully supported, authenticated
-internet-facing self-hosting. That requires a different security model, but it
-does not change who owns the host or turn Caffold into a managed service.
 
 The aim stays concrete: let the user's machine keep doing the mechanical part
 while the developer can read, decide, and continue the work from whichever

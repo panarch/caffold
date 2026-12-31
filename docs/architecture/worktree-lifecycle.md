@@ -66,12 +66,15 @@ session is started or loaded.
 Antigravity receives the same base operation through its Task-bound HTTP MCP
 server on native new/load.
 GitHub Copilot receives the Task-bound HTTP MCP tool through its SDK adapter.
+The adapter checks the CLI's working directory after moving the session
+and before releasing queued work.
 Muse Code receives it in its session configuration. After the preparation turn
 ends, the driver releases the native session, resumes with the verified
 worktree roots and reopens to check workspace trust and sandboxing. The
 session can still report its original metadata path. Each new turn specifies
-the Task's verified root explicitly.
-The tool prepares an isolated workspace for the same Task.
+the Task's verified root explicitly. Goose receives the tool through its
+Task-bound MCP server. Its driver opens the bound session in the destination
+directory, closing and reloading an idle child if it still uses the old path.
 
 The tool is the final file-affecting action of the turn. The next turn starts
 with the managed worktree as its working directory and workspace root. Creating
@@ -133,7 +136,12 @@ MCP server. Before the next input, its driver closes the prior child and loads
 the same native session UUID with the worktree cwd. It retains native history
 and does not fork or synthesize a new conversation identity.
 
-The branch behavior follows the source checkout:
+An explicit `baseRef` selects a commit for a new branch. Caffold leaves the
+source branch and its changes in place, even when the source is a linked
+worktree. The new branch name must be unused. This mode rejects
+`includeChanges: true`. A Task that already owns a ready worktree keeps it.
+
+Without `baseRef`, the branch behavior follows the source checkout:
 
 - a clean current non-default branch is handed off literally to the managed
   worktree; the original checkout is detached briefly and then switched to the
@@ -330,8 +338,8 @@ moves its session/transcript; Grok switches its durable native binding while
 keeping the Caffold Task identity; Antigravity reloads its same native UUID at
 the destination. Independently moved Task directories outside
 both source and target stay unchanged without opening their sessions.
-Caffold persists Claude/Grok/Antigravity/Goose's new cwd;
-Codex remains the owner of its native cwd. Moved Task terminals close.
+Codex owns its native cwd. For other agents, Caffold saves the verified
+directory in the Task row. Moved Task terminals close.
 
 Affected active Task mutations are reserved in stable order. Running or unknown
 Task state blocks repair of that Task. Each successful Task repair is persisted separately;

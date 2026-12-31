@@ -3,9 +3,10 @@
 This document maps Caffold's current components and ownership boundaries. It is
 not a compatibility contract.
 
-Caffold runs one control instance per trusted host. That instance serves the
-UI, drives the native agent selected for each Task, reads the local filesystem
-and Git, and exposes Task and review APIs to the browser.
+A Caffold server runs on a trusted Mac or Linux host. It serves the UI,
+connects Bots and Tasks to their native agent runtimes, and reads the
+host's filesystem and Git repositories. Registered browsers use HTTP,
+server-sent events and WebSockets to work with the same server.
 
 ```mermaid
 flowchart TD
@@ -13,6 +14,7 @@ flowchart TD
     MacWrapper["macOS menu bar wrapper"]
     LinuxService["Linux systemd user service"]
     Backend["Caffold Rust backend"]
+    Preview["Preview listener"]
     PushService["Browser vendor Push Service"]
     Proxy["Codex proxy child"]
     AppServer["Persistent Codex app-server daemon"]
@@ -24,6 +26,11 @@ flowchart TD
     GooseSession["Goose ACP child per Task"]
     AgRunner["Caffold Antigravity runner"]
     AgSession["Official ACP child per Task"]
+    CopilotRunner["Caffold Copilot runner"]
+    CopilotAdapter["Copilot SDK adapter per active Task"]
+    CopilotCLI["Copilot CLI"]
+    MuseJoin["muse serve --join"]
+    MuseDaemon["Shared Muse session daemon"]
     Git["Git checkout / worktree"]
     Whisper["Host-local Whisper model"]
     SpeechApi["OpenAI, Gemini, or Grok speech-to-text API"]
@@ -31,8 +38,8 @@ flowchart TD
     Shell["Task or Section shell on a PTY"]
     LanguageServer["Language server per repository and language"]
 
-    PWA -->|"HTTP / SSE"| Backend
-    PWA -->|"terminal WebSocket"| Backend
+    PWA -->|"HTTP / SSE / WebSocket"| Backend
+    PWA -->|"same device cookie on a separate port"| Preview
     PWA -->|"16 kHz mono PCM WAV"| Backend
     MacWrapper -->|"HTTP"| Backend
     LinuxService -->|"starts and restarts"| Backend
@@ -44,6 +51,11 @@ flowchart TD
     GrokBridge --> GrokLeader
     Backend -->|"opaque recovery transport"| AgRunner
     AgRunner -->|"stdio"| AgSession
+    Backend -->|"Unix socket"| CopilotRunner
+    CopilotRunner --> CopilotAdapter
+    CopilotAdapter -->|"stdio"| CopilotCLI
+    Backend -->|"MSP"| MuseJoin
+    MuseJoin --> MuseDaemon
     Backend -->|"Unix socket"| GooseRunner
     GooseRunner -->|"stdio"| GooseSession
     GooseSession -->|"HTTP MCP"| Backend
@@ -64,9 +76,11 @@ flowchart TD
 
 ### Browser and PWA
 
-The PWA is the primary and most complete review and control surface. It is
-usable from desktop and mobile browsers and owns presentation, selection, and
-request state rather than durable product or agent state.
+The PWA is the primary review and control surface on desktop and mobile.
+It owns presentation, selection and request state. The backend checks
+[device registration](security-and-approvals.md#device-registration)
+before serving the workspace, even on the host. The browser APIs described
+here are internal to Caffold.
 
 ### macOS wrapper
 
@@ -82,9 +96,8 @@ launch behavior remain wrapper-owned.
 On Linux, the systemd user unit `caffold.service`, which the install script
 writes, starts the backend with `--install-root`, and restarts it after a
 failure. Its `KillMode=process` stops only the backend when the service stops
-or restarts, so the Codex app-server daemon, the Claude, Antigravity and Goose
-runners, the Grok leader, and an update worker outlive a backend replacement
-there as they do under the macOS wrapper. The owner issues a browser key
+or restarts. Independent agent processes and an update worker can outlive
+the backend. The owner issues a browser key
 with `caffold auth pair`. The Linux installer invokes the installed binary's
 Serve setup under the service user's account. It shares the server's
 Tailscale CLI logic and needs no browser credentials.
@@ -94,8 +107,9 @@ Tailscale CLI logic and needs no browser credentials.
 The backend owns:
 
 - host instance and HTTP/SSE lifecycle;
-- Task membership, routing, and per-Task agent selection;
-- the Codex proxy connection and separate Claude/Antigravity/Goose runner supervision;
+- browser registration, session lifetime and access to the preview listener;
+- Task membership and routing, Bot workspaces, boards and schedules;
+- connections to agent daemons, the Grok leader and the per-agent runners;
 - translation from each agent into Caffold's conversation, event, approval,
   and failure vocabulary;
 - live file, Git, GitHub, and managed-worktree operations;
@@ -129,16 +143,18 @@ describes what the listener serves.
 
 ### Agent runtimes
 
-A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose. Codex app-server owns Codex thread,
-turn, approval, cwd, and event behavior. Claude Code owns its transcript,
+Each Task stays with one agent. Codex app-server owns Codex threads,
+turns, approvals, cwd and events. Claude Code owns its transcript,
 stream-json/control behavior, tools, and permission model. Caffold's Claude
 runner supplies process survival and output recovery without parsing the agent
 protocol. Claude calls Caffold tools through the shared HTTP MCP handler.
 Grok's leader owns Grok sessions, turns, approvals, and the session
 record; Caffold's Grok driver keeps only the Task's native-session binding.
 Antigravity's ACP process owns requests and permissions, and its native SQLite
-trajectory owns history. Goose keeps its own sessions and runs one ACP
-child per live Task under its own runner.
+trajectory owns history. GitHub Copilot's SDK adapter connects to a CLI
+that owns the session journal and pending approvals. Muse Code's shared
+daemon owns sessions, queued turns and approvals. Goose keeps its own
+sessions and runs one ACP child per live Task under its own runner.
 
 The shared Task application works only in Caffold's small product vocabulary.
 Provider wire methods and payloads stop in the driver. See
@@ -228,9 +244,12 @@ The backend application is split by state and transport owner:
 
 ```text
 caffold/src/app.rs                     dependency construction and router composition
+caffold/src/app/auth.rs                browser registrations, pairing keys, token rotation and expiry
+caffold/src/app/auth/routes.rs         device checks, cookies and device management routes
+caffold/src/app/auth/audit.rs          numbered event files and history pagination
 caffold/src/app/error.rs               shared JSON HTTP error contract
 caffold/src/app/user_agent.rs          browser names shared by server log lines
-caffold/src/app/shell.rs               shell, health, server name and icon, manifest, static assets
+caffold/src/app/shell.rs               registration entry, health, protected bootstrap and app assets
 caffold/src/app/shell/foreground_recovery_diagnostics.rs
                                       foreground recovery diagnostics for the server log
 caffold/src/app/shell/server_icon.rs   icon files drawn in the server's icon color
@@ -240,6 +259,9 @@ caffold/src/app/workspace/current_plan.rs
 caffold/src/app/live_updates.rs        tab SSE, logical controls, framing, channel lifetimes
 caffold/src/app/notes.rs               Notes operations, Notes tool answers, read-only Notes routes
 caffold/src/app/tasks.rs               private Tasks state and runtime shutdown
+caffold/src/app/tasks/previews.rs      preview ownership, catalog and listener startup
+caffold/src/app/tasks/previews/files.rs
+                                      authenticated static file serving on the preview port
 caffold/src/app/tasks/routes.rs        Task routes, shared agent APIs, and composition of per-agent management routers
 caffold/src/app/tasks/routes/uploads.rs
                                       prompt attachment uploads in the Task working directory
@@ -271,6 +293,8 @@ caffold/src/agent/codex/client.rs      Codex connection, generation, readiness a
 caffold/src/agent/claude.rs            Claude CLI boundary
 caffold/src/agent/grok.rs              Grok leader boundary
 caffold/src/agent/antigravity.rs       Official ACP and native trajectory boundary
+caffold/src/agent/copilot.rs           SDK adapter and runner connection
+caffold/src/agent/muse.rs              shared daemon and session bindings
 caffold/src/agent/goose.rs             Goose ACP and native session bindings
 caffold/src/app/voice.rs               voice settings, WAV validation, and transcription provider routing
 caffold/src/app/voice/whisper.rs       local Whisper model installation, memory lifetime, and transcription
@@ -301,7 +325,12 @@ writers for provider state.
 | Grok sessions, history and approvals | Grok leader |
 | Antigravity history and turns | Native SQLite trajectory |
 | Antigravity input and permissions | Official ACP child held by its separate runner |
+| Copilot session events, account policy and approvals | Copilot CLI through the SDK |
+| Muse Code history, queued turns and pending approvals | Muse daemon and native session log |
 | Goose conversation and active requests | Tagged Goose session and runner-held ACP child |
+| Device registrations and token validity | Backend authentication store under the server data directory |
+| Pending pairing keys | Backend memory |
+| Bot membership, workspaces, board issues, schedules and registered preview ownership | Caffold Redb |
 | Task membership, provider, stable navigator name, Section placement, composer state, Push subscriptions, and managed-worktree recovery | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
@@ -335,10 +364,13 @@ replaces incompatible runners once. The runner also stops after its
 bounded no-subscriber interval or an explicit restart. Claude's transcript
 holds the history.
 
-Grok retains sessions in its leader. Antigravity and Goose have separate
-Caffold runners. Each bounded memory journal retains unacknowledged output
-and the driver's opaque checkpoint across backend replacement. Each native
-store owns its conversation history. [Agent Runtimes](agent-runtimes.md) owns their lifecycles.
+Grok retains sessions in its leader. Muse Code uses one disposable join
+process per backend to reach the user's session daemon. Antigravity,
+GitHub Copilot and Goose have separate Caffold runners. Each runner's
+bounded journal retains unacknowledged output and the driver's opaque
+checkpoint across backend replacement. See the
+[runtime comparison](agent-runtimes.md#runtime-comparison) for recovery
+and history ownership.
 
 The browser can disconnect without stopping these runtimes. Task viewer, request,
 and runtime leases determine which live subscriptions Caffold maintains, but
@@ -402,12 +434,10 @@ can be incomplete if the backend exits during collection or the helper fails.
 
 ## Task and repository context
 
-Caffold persists which agent runs each Task. A Claude Task also persists its
-working directory because a resumed CLI process must be told where to start;
-Codex reports the cwd from its own thread; a Grok Task persists its working
-directory the same way, and its driver-private binding file records which
-native session runs there. For a managed worktree, the ownership record
-supplies the active Task root for every driver.
+Caffold persists which agent runs each Task. Codex reports the working
+directory from its own thread. For other agents the Task row records the
+directory needed to reopen the conversation. For a managed worktree, the
+ownership record supplies the active Task root for every driver.
 
 Task Detail derives repository and worktree presentation live from that Task
 context. The Active list marks a Task in a Caffold-managed worktree from its

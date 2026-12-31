@@ -21,13 +21,11 @@ first Task. The [user manual](https://caffold.dev/en/docs/) is maintained in
 ## Product
 
 These documents describe the product, its current behavior, and its direction.
-Only the roadmap should present unfinished product behavior as planned work.
 
 - [Vision](product/vision.md)
 - [Current Product Status](product/status.md)
 - [Product Workflows](product/workflows.md)
 - [UI Surfaces](product/ui-surfaces.md)
-- [Roadmap](product/roadmap.md)
 
 ## Architecture
 

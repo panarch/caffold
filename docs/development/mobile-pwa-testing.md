@@ -1,19 +1,27 @@
 # Mobile and PWA Testing
 
-Keep Caffold bound to the trusted host. For phone and installability testing
-over Tailscale, expose the local HTTP server through tailnet-only HTTPS Serve
-instead of opening a raw Tailscale IP over HTTP.
+Start an [isolated development server](../../CONTRIBUTING.md#run-a-development-server)
+on `127.0.0.1:5177`. Use the test data directory for both the server and
+the pairing command. Keep the HTTP listener private.
 
-Start an isolated development server:
+## Device registration through an HTTPS proxy
 
-```sh
-cargo run -- serve \
-  --host 127.0.0.1 \
-  --port 5177 \
-  --root "$PWD" \
-  --data-dir "$PWD/.caffold-dev" \
-  --worktree-root "$PWD/.caffold-dev/worktrees"
-```
+You can test this path entirely on the host. Point a test HTTPS hostname
+at a local [reverse proxy](../architecture/security-and-approvals.md#trust-boundary)
+that forwards to the development server. Open the same HTTPS address in
+two browser profiles with separate cookie stores.
+
+1. Register the first profile with the key from the development server.
+   From **Settings → Devices**, issue a key for the second profile.
+2. In the second profile, check that a same-origin GET to
+   `/api/server/bootstrap` returns 401 before registration and 200 after
+   entering the key. Open a terminal in a test Section.
+3. Revoke the second profile from the first. Check that the second profile's
+   live updates and terminal connection close and the same GET returns 401.
+   The first profile should still open **Devices → Auth log** and show
+   the registration and revocation.
+
+## Phone and preview access through Tailscale Serve
 
 On a dedicated test host, check `tailscale serve status` first. Use only
 free ports. Remote Access in local Settings selects a free preview port
@@ -31,10 +39,10 @@ Open the HTTPS MagicDNS address from a device on the same tailnet:
 https://<machine-name>.<tailnet-name>.ts.net/
 ```
 
-Register the browser with a key from the test server's `caffold auth pair`.
-Pass the same `--data-dir` as the server. If the installed PWA uses a separate
-cookie store, register that instance with a fresh key. Check that an unregistered
-profile receives the entry screen without the app scripts or fonts.
+Register the browser with a key from the test server. If the installed
+PWA uses a separate cookie store, register that instance with a fresh
+key. Check that an unregistered profile receives the entry screen
+without the app scripts or fonts.
 
 Open a Bot or Task preview on the phone. Its link uses the same host with
 the selected preview port. Edit an asset and refresh the preview. Check
@@ -48,7 +56,7 @@ tailscale serve --yes --https=443 off
 
 Important boundaries:
 
-- Tailscale Serve is tailnet-only. Do not use Tailscale Funnel for Caffold.
+- This test uses tailnet-only Tailscale Serve. Keep the test fixture private.
 - Caffold stays bound to `127.0.0.1`; the browser receives a secure HTTPS origin
   through Tailscale.
 - Tailscale HTTPS requires MagicDNS and HTTPS certificates for the tailnet.
