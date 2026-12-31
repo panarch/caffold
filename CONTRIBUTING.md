@@ -6,20 +6,15 @@ the changed boundary, and record what was and was not verified.
 
 ## Development environment
 
-The supported contributor baseline is:
-
-- the Rust toolchain pinned by `rust-toolchain.toml`;
-- Node.js 26 LTS and npm;
-- Git;
-- CMake and the Xcode Command Line Tools on macOS, or CMake and a C and C++
-  compiler on Linux;
-- the authenticated standalone Codex CLI for Codex live work;
-- an authenticated supported Claude Code CLI for Claude live work; and
-- an authenticated Grok CLI for checking Grok against a real installation.
+Use the Rust toolchain pinned by `rust-toolchain.toml`, Node.js 26 LTS,
+npm, Git and CMake. You also need the Xcode Command Line Tools on macOS
+or a C and C++ compiler on Linux.
 
 No agent is required for the deterministic unit, contract, or browser
-suites. Install the one whose real runtime boundary you are changing; the
-ignored live suites may consume that account's model usage.
+suites. For live checks, install and configure the
+[agent CLI](README.md#native-agents) you are testing. The
+[testing guide](docs/development/testing.md) lists the prerequisites
+for each suite. Live checks may consume that account's model usage.
 
 On macOS:
 
@@ -43,10 +38,13 @@ npx playwright install chromium
 
 ## Run a development server
 
-Use a port and data directory distinct from the installed macOS application:
+From the repository root, build both executables so the server can find
+`caffold-runner` beside it. Start the development server on its own port
+with a separate data directory.
 
 ```sh
-cargo run -- serve \
+cargo build --locked -p caffold -p caffold-runner
+target/debug/caffold serve \
   --host 127.0.0.1 \
   --port 5177 \
   --root "$PWD" \
@@ -110,8 +108,8 @@ live-test boundary and the coverage workflow.
 
 - [caffold-website](https://github.com/caffold/caffold-website) maintains the
   [user manual](https://caffold.dev/en/docs/) and its screenshots.
-- `docs/product/` describes product behavior and direction. Unfinished behavior
-  belongs in the roadmap rather than current workflow or surface documents.
+- `docs/product/` describes product behavior and direction. Workflow and
+  surface documents describe implemented behavior.
 - `docs/architecture/` defines implementation and source-of-truth boundaries.
 - `docs/development/` contains reproducible contributor procedures.
 - `docs/review/` contains repository-wide and area-specific review policy.

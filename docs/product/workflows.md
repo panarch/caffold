@@ -1,10 +1,31 @@
 # Product Workflows
 
-This document describes Caffold's implemented product workflow and the object
-boundaries that keep it consistent. Planned orchestration belongs in the
-[Roadmap](roadmap.md).
+This document describes how people work with Bots and Tasks on one host.
 
-Caffold supports three entry paths into the same repeated development loop:
+## Connect another browser
+
+Open the server at the address you intend to use. On another device, use
+the private Tailscale Serve URL from **Settings → Remote Access** or your
+own HTTPS address. The QR code opens the Tailscale URL. Registration
+is a separate step.
+
+Choose **Settings → Devices → Add device** in a registered browser and
+enter the key in the new one. If no registered browser is available,
+get a key [on the host](../../README.md#connect-a-browser). A separate
+browser profile, a PWA with its own cookie store, or a different hostname
+can require a fresh key, even on the same physical device.
+
+If you lose a device, revoke its registration in **Settings → Devices**.
+Remove its Push subscription separately in **Settings → Notifications**.
+Other registered browsers keep working, including any you added from the
+lost device. See [Device registration](../architecture/security-and-approvals.md#device-registration)
+for session lifetime and recovery.
+
+## Start and review work
+
+You can ask a Bot to create and follow Tasks, then open a linked Task
+from the workspace board to review the work. To start directly in the
+Tasks workspace, choose an entry point below.
 
 ```text
 Global New
@@ -70,12 +91,17 @@ implemented outer lifecycle.
 
 ### Change the settings of a Task or Bot
 
-Open an idle Task or Bot and choose a model, reasoning effort, speed, or
-permission mode in the Composer. The selection takes effect without sending
-a message. Changing the model resets effort and speed to their defaults and
-keeps the permission mode. If the new model cannot use that mode, choose a
-compatible permission mode first. The next request uses the saved choices
-unless it specifies its own. A running turn keeps its settings.
+Open an idle Task or Bot and choose an available model, reasoning effort,
+speed, or permission mode in the Composer. The selection takes effect
+without sending a message. Changing the model resets effort and speed to
+their defaults and keeps the permission mode. If the new model cannot use
+that mode, choose a compatible one first. The next request uses the saved choices
+unless it specifies its own. A running turn keeps its settings. Finish
+background work and answer pending approvals before changing settings.
+Grok's permission mode stays fixed after creation.
+
+You can also ask an agent to [change these settings through MCP](../architecture/agent-runtimes.md#caffold-served-tools-and-worktrees).
+The same restrictions apply.
 
 If the agent reports an error, check the settings and choose again. The external
 agent may have applied only part of the change. Caffold keeps your draft.
@@ -150,8 +176,10 @@ and [recorded history interface](../architecture/agent-runtimes.md#recorded-task
    reads its app-server thread; Claude reads its transcript and overlays any
    live runner-held session state; Grok loads the session its leader holds and
    reads the session record. Antigravity restores the retained ACP connection
-   and reads its native conversation store. Goose reattaches to a surviving
-   ACP child or shows saved history until the next input loads the session.
+   and reads its native conversation store. Copilot reads the CLI's session
+   events through its SDK. Muse Code reads the session from its daemon.
+   Goose reattaches to a surviving ACP child or shows saved history until
+   the next input loads the session.
 3. Reconnecting preserves an already readable Detail while Caffold recovers
    current data. If live updates remain unavailable, the Detail reports that
    state without discarding readable content.
@@ -235,9 +263,10 @@ ordinary files in Files.
    part of the message: the agent reads it, and the conversation shows it as
    written.
 4. A PNG, JPEG, GIF, WebP, or AVIF picture of up to 10 MB also reaches the agent
-   as an image. Codex opens the uploaded file itself; Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose receive its
-   bytes inside the prompt. Every other file, including a larger picture or one
-   in another format, reaches the agent only through its path.
+   as an image. Codex and GitHub Copilot receive a local file path as an
+   image input or file attachment. Claude, Grok, Antigravity, Muse Code,
+   and Goose receive the image bytes. Every other file, including a larger
+   picture or one in another format, reaches the agent only through its path.
 5. Caffold deletes a send's folder only when the agent certainly did not
    receive the prompt: an upload failed or was cancelled, or the server
    definitively rejected the prompt. The browser asks for that deletion; when
@@ -248,18 +277,19 @@ ordinary files in Files.
    worktree holds uploads removes them with the worktree. Caffold removes
    uploaded files in no other case, including when a Task is deleted.
 
-### Keep Notes through a Task
+### Keep Notes through a Bot or Task
 
-1. In any Task, ask its agent to save something as a Note, or to change, move,
-   or delete Notes. The agent works through the Notes tools available to each managed Task.
+1. Ask a Bot or the agent in any Task to save something as a Note, or to
+   change, move, or delete Notes. Both use the same Notes tools.
 2. The agent finds a Note by listing the Notes tree one directory at a time from
    the top, then reads it. A Note's content changes only against the
-   `contentVersion` the agent read, so two Tasks changing the same Note's
-   content cannot silently overwrite each other; a stale change is refused with
-   the current version, and the agent has to read the Note again.
+   `contentVersion` the agent read. If another agent has edited the Note,
+   Caffold refuses the stale change and returns the current version number.
+   The agent has to read the Note again.
 3. A directory is deleted only when it is empty, so removing a subtree takes a
    separate call for everything in it.
-4. Caffold records which Task created each Note and which Task changed it last.
+4. Open the Note's details to see which Bot or Task created the Note and
+   which one last changed it.
 5. Open Notes to read the tree and the Note, or follow the link the agent gives
    to the Note. A later Task can ask its agent to read that Note before starting
    work.
@@ -377,11 +407,10 @@ cwd movement, ownership, archive, and restore follow the
   returns the same Task to the active navigator. An unavailable repository or
   missing checkout anchor leaves the Task Archived with an error.
 - Tasks without a managed-worktree ownership record retain their cwd and files.
-- Ordinary permanent deletion requires archive. It removes the
-  agent-owned conversation through that Task's driver — the Codex thread, the
-  Claude transcript and its same-session files, every Grok session the Task ran on, or the exact Antigravity native
-  session files — then removes Caffold's Task and worktree-ownership records. It does
-  not delete the retained Git branch.
+- Ordinary permanent deletion requires archive. Caffold asks the
+  [Task's driver](../architecture/agent-runtimes.md#archive-and-permanent-deletion)
+  to remove the agent-owned conversation, then removes its Task and
+  worktree ownership records. The retained Git branch stays in place.
 - A verified broken managed worktree can also be deleted from its error
   screen after confirmation. This removes the remaining owned files, the
   conversation, and Task data permanently. A missing folder still requires
@@ -401,9 +430,10 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-If a link in the conversation uses a different hostname from your registered
-browser, open the conversation's [Previews](ui-surfaces.md#previews) list to
-get the link for your current address.
+If a link in the conversation uses a different hostname, open the
+conversation's [Previews](ui-surfaces.md#previews) list. Caffold can offer a
+link for a local address or the matching Tailscale Serve host. A custom
+HTTPS address for the app does not automatically provide a preview URL.
 To find or remove a preview without remembering which conversation created it,
 open **Settings → Previews**. A link forwarded to another Bot still belongs to the conversation
 that made it. Archiving, restoring, removing a worktree, moving a Bot or
@@ -421,7 +451,7 @@ independent objects:
 | Task | Caffold-owned membership, display identity, selected agent, and review entry point. |
 | Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, Muse Code session, or Goose session that owns prompts, turns, and agent activity. |
 | Preview | A conversation's entry in the preview list and a directory of static files. |
-| Note | Caffold-owned Markdown record shared by every Task, changed only through agents' Notes tools. |
+| Note | Caffold-owned Markdown record shared across Bots and Tasks, changed through agents' Notes tools. |
 | Repository | Git repository in which the job is evaluated. |
 | Worktree | Git-owned execution and inspection environment. |
 | Review state | Browser/component selection, position, and presentation state. |
@@ -432,13 +462,9 @@ adding one synthetic persisted status that overwrites the independent owners.
 
 ## Runtime boundary
 
-All Tasks on one host share the Caffold backend, but they do not share one
-synthetic agent runtime. Codex Tasks use the user-global Codex app-server
-daemon. Claude Tasks use one Caffold runner per data directory and one `claude`
-process per live session. Grok Tasks use the one Grok leader Caffold starts for
-itself. Antigravity and Goose each use a separate Caffold runner with one ACP
-child per Task. Preparing a worktree changes the Task's cwd; it does not create another
-agent service.
+Bots and Tasks on one host share the Caffold backend. Each conversation
+stays with its chosen agent. Preparing a worktree changes where the Task
+runs while preserving its Caffold identity.
 
 See [Agent runtimes](../architecture/agent-runtimes.md),
 [Architecture Overview](../architecture/overview.md), and

@@ -26,7 +26,8 @@ The integration therefore follows four rules:
    app-server; Claude conversations remain in Claude's transcript files; Grok
    sessions remain in the leader and its session files; Antigravity records
    remain in its native SQLite trajectory. Goose owns its native session.
-   Copilot reads its own durable session events through the SDK.
+   Copilot reads its own durable session events through the SDK. Muse Code
+   keeps its sessions in the shared daemon and its native log.
 3. **Share only verified product semantics.** Conversation, turns, activity,
    approvals, and Task operations have a Caffold vocabulary. Wire methods,
    payloads, models, and permission modes remain agent-specific.
@@ -1788,8 +1789,10 @@ The same catalogs serve the Notes tools: `list_notes`, `read_note`,
 names, descriptions, input schemas and argument checks. Claude Code 2.1.259
 omits tools with a top-level `oneOf`. Its endpoint leaves that keyword out of
 the two content-writing tools and retains the choice in their descriptions.
-The shared parser checks that choice on every call. Only managed Tasks
-can use Notes tools. Caffold records the Task that creates or changes a Note.
+The shared parser checks that choice on every call. Notes tools require
+a managed Task record, including for a [Bot](#bot-conversations). Caffold
+records the underlying Task ID for each creation or change. For a live
+Bot, the server also returns the Bot ID so the browser can link to it.
 
 `create_note` and `update_note_content` accept exactly one of `content` or
 `contentPath`. Existing files use `contentPath` so the agent need not send their

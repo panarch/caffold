@@ -64,20 +64,15 @@ documents backup, shutdown, health verification, and rollback behavior.
 
 ## Runtime dependencies
 
-- at least one supported authenticated agent:
-  - the [official standalone Codex install](https://chatgpt.com/codex/install.sh),
-    version `0.155.1` or newer (the daemon command requires this installation
-    layout); or
-  - Claude Code `2.1.259` or newer, available as `claude` on the wrapper's
-    augmented `PATH`; or
-  - the Grok CLI `1.0.98` or newer, available as `grok` on that `PATH` or at
-    `~/.grok/bin/grok` or `~/.local/bin/grok`; or
-  - Antigravity CLI `1.5.23` or newer, available as `agy` on that `PATH` or at
-    `~/.local/bin/agy`, with sign-in completed in the CLI; or
-  - GitHub Copilot CLI, available as `copilot` on that `PATH` or at `~/.local/bin/copilot`, signed in with `copilot login`
+- at least one [supported agent CLI](../../README.md#native-agents) configured
+  for the server user and available on the wrapper's augmented `PATH`.
+  Codex requires the [standalone installation](https://chatgpt.com/codex/install.sh)
+  for its daemon. Caffold also checks `~/.grok/bin/grok` and
+  `~/.local/bin/grok`, `~/.local/bin/agy` and `~/.local/bin/copilot` for
+  the corresponding CLIs
 - Git
 - GitHub CLI for GitHub views
-- Tailscale for private remote access
+- Tailscale for the built-in **Remote Access** controls
 
 The bundle contains the Caffold backend and `caffold-runner`; it does not
 bundle any vendor's agent CLI. Missing integrations do not prevent the
@@ -118,26 +113,21 @@ setup fails.
 - Voice recordings are captured as 16 kHz mono PCM WAV and sent to this Caffold
   host, which processes them in memory and never persists them. With Whisper
   they stay on the Mac; with OpenAI, Gemini, or Grok the host forwards them to
-  that provider. Localhost needs no Tailscale; remote mobile access uses the
-  same tailnet-only HTTPS Serve URL as the rest of Caffold.
+  that provider. Voice input uses the same connection to the host as the
+  rest of the app.
 - Logs are stored in `~/Library/Logs/Caffold/caffold.log`.
-- Caffold ensures the persistent Codex app-server daemon is running, then owns
-  only a disposable proxy connection. Caffold restarts and app replacements do
-  not stop the daemon or its active turns.
-- Caffold starts the bundled Claude runner on demand. The runner holds active
-  `claude` processes across a backend replacement, then stops itself and its
-  children after ten minutes without a backend subscriber.
-- Caffold starts a Grok leader of its own, `grok agent leader` on
-  `~/.grok/leader-caffold.sock`, when a Grok model list or Task first needs
-  one. The leader holds Grok sessions and running turns across a backend
-  replacement and stays running after Caffold stops.
+- The backend reconnects to surviving sessions when the app restarts.
+  [Agent runtimes](../../docs/architecture/agent-runtimes.md#runtime-comparison)
+  describes which daemon, leader or runner holds each agent's work.
 
 `Server Settings…` controls the installed PWA name, bind mode, port, and
 automatic Tailscale Serve startup. Use a distinct name before installing the
 PWA to distinguish multiple Caffold servers. Existing installations may need
 to be reinstalled after a name change. Local-only binding is the default.
 LAN binding is an explicit opt-in and is not required for Tailscale Serve.
-Use HTTPS for registration from another machine.
+Use HTTPS for access from another machine. Your own proxy can
+provide that address independently of Serve. See the
+[deployment requirements](../../docs/architecture/security-and-approvals.md#trust-boundary).
 
 The server supplies the agent list and installation states through
 `GET /api/agent/installations`. Swift refreshes the rows in place while the
@@ -147,9 +137,10 @@ Swift does not locate the Tailscale CLI, classify its output, derive the
 Tailnet URL, or issue Serve commands. It calls the same server capability
 used by **Settings → Remote Access**.
 The native automatic-start preference and compact on/off and open actions
-remain wrapper presentation. Tailnet-origin browser controls are read-only,
-while the native client calls the local API. Missing integrations disable only
-their related features; the file browser and server remain available.
+remain wrapper presentation. The native client calls the local API.
+Remote browsers can read Serve status. Changing it requires local access.
+Missing integrations disable only their related features. The file browser
+and server remain available.
 
 This same boundary applies as settings currently available only in the wrapper
 gain browser surfaces. Shared product settings and operations belong behind the

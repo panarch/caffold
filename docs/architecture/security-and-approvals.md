@@ -1,35 +1,37 @@
 # Security and Approvals
 
-This document defines the security and approval boundary for deployment on
-personal hosts and trusted private networks.
-
-Caffold is a remote control surface for a local development machine.
-
-The supported deployment boundary is one trusted host accessed locally or over
-a trusted private network. Caffold does not currently provide the
-authentication and authorization boundary required for direct public-internet
-exposure.
-
 ## Trust Boundary
 
-Expected deployment:
+Caffold serves one person on a trusted host. Every registered browser can
+read workspace files, direct agents, answer approvals, use a shell as the
+server's OS user and register other browsers. There are no separate user
+accounts or per-device roles.
 
-- personal host machines
-- private network access such as Tailscale
-- no public unauthenticated exposure
-- browser access to the local filesystem, agent command execution, and shells
-  only through the Caffold backend
+For remote access, use [Tailscale Serve](#tailscale-assumption) or your
+own HTTPS address. Device registration works independently of Tailscale
+membership. The browser's HTTPS origin must match the request host and
+port. Caffold does not check whether that address is public or private.
 
-Caffold should still assume that remote command execution is sensitive.
+The server listens over HTTP, on loopback by default. Keep that listener
+private. If you provide an internet-facing HTTPS endpoint, you control its
+reachability, certificate and proxy configuration. Preserve the browser's
+`Host` including any non-default port and pass through its `Origin`.
+Forward WebSocket upgrades and stream server-sent events without buffering
+so interactive sessions and live updates can reach the browser.
 
 ## Device registration
 
-The browser boundary applies to the local machine as well as remote clients.
-The public entry document, generic mark, service worker, pairing endpoints
-and health check are separate from the protected application. Health reports
-status, version, build ID and whether the preview listener is available. The
-authenticated bootstrap owns server identity and filesystem paths. Each
-agent's MCP endpoint retains its own session and Task checks.
+The server checks the device cookie on navigation, including on localhost.
+Without a valid session, known app URLs return the registration document.
+The generic icon, service worker and `/api/health` are also available before
+registration. Health reports status, version, build ID and preview listener
+availability. The protected `/api/server/bootstrap` supplies server identity
+and filesystem paths. Each [agent MCP endpoint](#caffold-served-tools) has
+its own binding and session checks.
+
+Issuing a pairing key requires an authenticated device or the host credential.
+Redeeming it registers one browser. A session check reads the current
+registration without extending it.
 
 The server keeps active registrations in `auth/devices.json` below its data
 directory, independently of Task store readiness. Each entry has one token
@@ -40,8 +42,8 @@ digests for five minutes. A restart discards unused keys. A successful
 redemption consumes exactly one key. Thirty failed attempts within a
 one-minute server window suspend further redemptions until the next window.
 
-The host file `auth/host.key` is replaced on startup and only authorizes
-issuing a pairing key. Its first line identifies the local server port.
+The server replaces `auth/host.key` on startup. Its first line identifies the
+local server port. The credential authorizes only pairing key issuance.
 The macOS menu bar app uses a regular registration for status and settings
 and keeps its own cookie in `auth/menu.cookie`. These files belong to the
 server's OS user. A shell running as that user has the same host access.
@@ -50,11 +52,10 @@ The browser sends a host-only HttpOnly, SameSite=Strict cookie. HTTPS
 registrations use Secure. Only HTTP on 127.0.0.1, localhost and [::1]
 omits it, so WebKit can use a locally launched server. Its name
 includes the main listener port, so two installations on different ports can
-share a hostname. Writes require a matching web origin and the application's
-request header. WebSocket upgrades also check the origin. A reverse proxy
-must preserve the public Host including a non-default port. Use HTTPS
-outside the host. Treat every service reached on that hostname as trusted,
-since browsers send cookies across ports.
+share a hostname. Browser writes, including pairing, require a matching
+web origin and `X-Caffold: 1`. WebSocket upgrades also check the origin.
+Trust every service on that hostname because browsers send cookies across
+ports.
 
 Opening the visible app, returning to it or interacting with it reports use
 at most once every ten minutes per tab. Polling and socket keepalives do not
@@ -62,13 +63,21 @@ count. The server records approximate last use for display, at most once
 every ten minutes per device, in `auth/last-used.json`. It can also show the
 token issuance time if the usage record is unavailable.
 
-Each token expires 30 days after issuance. The first activity report at
-least 24 hours after issuance replaces a valid token and refreshes the
-browser description. A restart preserves the issuance time. Losing the
-replacement cookie requires registering again.
-Expiry and individual revocation close open streams and invalidate
-the device's pending keys. Devices registered through it keep their own
-sessions. Completed commands, downloaded data and running tasks remain.
+Each token expires 30 days after issuance. Updating the displayed last use
+does not move that deadline. Once a valid token is at least 24 hours old,
+the next successful `POST /api/auth/activity` replaces it and refreshes
+the browser description. The replacement has its own 30-day lifetime.
+Rotation keeps existing connections open. The old token stops working
+immediately, so only one of two tabs presenting it can get a replacement.
+A restart preserves the issuance time. Losing the replacement cookie
+requires registering again.
+
+**Settings → Devices** revokes one registration at a time. Neither the
+CLI nor the macOS menu offers bulk revocation. Expiry and revocation
+close the device's live streams and sockets and invalidate its unused
+pairing keys. Devices already registered through it keep their own
+sessions. Completed commands, downloaded data and running Tasks remain.
+If no browser remains, issue a fresh key on the host.
 
 `auth/events` retains up to ten numbered files with 10,000 events apiece.
 Registration notifications use existing push subscriptions and omit device
@@ -209,11 +218,10 @@ diagnostics before they can reach ordinary logs or Task-facing error state.
 Missing headers, forged values, mismatched pairs, another installation's
 session, and pending bootstraps fail closed.
 
-This capability protects one Caffold integration inside the trusted-host
-deployment boundary; it is not browser authentication or authorization for
-public-internet exposure, nor is it a boundary against code that can already
-read Caffold's private data directory or inspect its process as the same host
-user. All routes share the main Caffold server. The signing key is opened
+This capability authorizes agent tool calls. Browser requests use
+[device registration](#device-registration). Both depend on the server's
+OS account protecting the data directory and process. All routes share
+the main Caffold server. The signing key is opened
 lazily only for a signed-session operation, route reachability does not start
 an agent or select a Task, and an unavailable key or a request without an
 install-issued capability fails closed without preventing a Caffold service
@@ -598,16 +606,20 @@ session ownership.
 
 ## Git Mutations
 
-Caffold does not expose direct Git mutation controls. Git mutations happen
-through instructions to the Task's agent or manual terminal work.
+Git review has no controls for staging, committing, merging or pushing.
+**Fetch** in Git Log updates the remote-tracking default branch. Preparing a
+Pull Request Task fetches and verifies the selected head under Caffold's own
+refs. Both operations leave the working files and index alone. Branch and
+checkout changes during isolation follow the
+[managed worktree lifecycle](worktree-lifecycle.md#isolation-preparation).
 
 ## Terminals
 
 A Task or Section terminal is a login shell running as the user who runs the
 Caffold backend, with no approval step for what is typed into it. A registered
 device can direct an agent to run commands and approve them. It can also
-use a terminal with no separate setting. It inherits the same
-boundary and is unfit for public-internet exposure.
+use a terminal with no separate setting. Disconnecting the browser ends
+its attachment to the shell. The shell can keep running.
 
 Opening, killing, and attaching to a terminal require an `Origin` that matches
 the request's `Host`. Browsers let any page open a WebSocket to any address
@@ -679,8 +691,10 @@ the same owned path.
 The main application and the preview listener use different ports. All
 previews on one listener share a browser origin and can affect each other's
 storage. A preview ID selects files. Each request requires the same valid
-device cookie as the main application on that hostname. The web lists
-select links for the request host. The agent tools have no browser host.
+device cookie as the main application on that hostname. Browser lists
+offer local links for `127.0.0.1` and `localhost`, or the confirmed Serve
+link for a matching tailnet hostname. They cannot derive a preview URL
+from an arbitrary HTTPS proxy address. The agent tools have no browser host.
 They use the confirmed remote address when available and `127.0.0.1`
 when Serve is off. The agent tools and conversation details are scoped
 to one conversation. [Settings](frontend.md#settings) can list and delete
@@ -696,13 +710,10 @@ including the port.
 
 ## Tailscale Assumption
 
-Tailscale is a supported private-network transport, not a substitute for host
-trust. Direct public-internet deployment is outside the current supported
-boundary. Device registration assumes that one person trusts the host and
-every registered client with the same access.
-
-The backend is the only Tailscale integration owner. It derives status from the
-local CLI. Private HTTPS port 443 proxies to the local Caffold server.
+Tailscale Serve supplies a private route to the host. The URL and QR code
+carry no pairing key or browser session. The backend derives status from
+the local Tailscale CLI. Private HTTPS port 443 proxies to the local
+Caffold server.
 When enabling Serve or starting with its own active 443 mapping, Caffold
 reuses the preview listener's existing private HTTPS mapping on the same
 host. If none exists, it picks the first free Serve port starting at 8443.
@@ -710,8 +721,8 @@ A restart keeps the existing port even if an earlier one becomes free.
 Each change checks the target and root handler for its port.
 Foreign targets and paths are left alone. Only a confirmed pair supplies a
 remote preview URL.
-Status and the private Tailnet URL are readable through the tailnet, but Serve
-mutations require a loopback Host and, for browsers, the matching Origin.
+Registered browsers can read status and the private Tailnet URL remotely.
+Serve changes require a loopback Host and, for browsers, the matching Origin.
 Status carries a failure's detail as the log records it: the command,
 Tailscale's own output, and what Tailscale reports about the host.
 The read-only QR resource accepts only a bounded canonical `https://*.ts.net/`
@@ -775,8 +786,7 @@ Bot to check again.
   checksum.
 - When OpenAI, Gemini, or Grok is selected, the backend sends each recording to
   that provider's API with the saved key and the saved keyword list. Gemini
-  interactions are created with `store: false`. Tailscale protects remote
-  transport to the host but is not a speech service.
+  interactions are created with `store: false`.
 - The keyword list lives in the data directory's `voice/keywords.json`. Settings
   responses return it; Whisper does not use it. If the file cannot be read,
   settings reads and cloud transcription fail as unavailable rather than send a
@@ -807,8 +817,8 @@ Bot to check again.
 
 ## Web Push
 
-- Subscription mutations require a same-origin request inside the existing
-  trusted-host boundary. This check is not a user authentication system.
+- Subscription mutations require a registered device and a same-origin
+  request. A Push installation has its own identity and revocation state.
 - The existing Caffold database persists browser Push endpoints, subscription
   keys, revocations, and the server's VAPID private key. API responses and
   frontend assets never expose the private key or active subscription secrets.
@@ -829,7 +839,7 @@ Bot to check again.
 
 ## Browser viewing and password requests
 
-A person with access to the Caffold host can open an active Task's browser view.
+A registered device can open an active Task's browser view.
 The WebSocket checks the caller's origin. Each frame carries the current
 request status. The stream continues during input, so a site can show key
 highlights to every viewer of that tab. While a native dialog blocks the page,
