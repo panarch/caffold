@@ -1144,24 +1144,42 @@ test("startup of the notification destination releases the update while openWind
       navigationAttemptCount: 0,
     });
 
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      destination.evaluate(() => window.sendStartup()),
-    ]);
-    await expect(about).toContainText("browser-build-b");
-    await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({
-      controllerBuildId: "browser-build-b",
-      activeState: "activated",
-      activeIsController: true,
-    });
-    await waitForInitialRoute(page);
+    // Keep the original document alive to check takeover before reload
+    // resets its handoff state and navigation count.
+    const documentBuild = page.locator('meta[name="caffold-test-build"]');
+    await expect(documentBuild).toHaveAttribute("content", "browser-build-a");
+    await deferUpdateNavigation(page);
 
-    // Copy reads the outgoing worker's persisted report once. The new
-    // controller can be ready before that write has settled.
-    await expect.poll(() => page.evaluate(async () => {
-      const cache = await caches.open("caffold-notification-diagnostics");
-      return (await cache.match("/.caffold/notification-open"))?.text();
-    })).toContain("wait: document startup");
+    await test.step("destination startup releases the notification wait", async () => {
+      await destination.evaluate(() => window.sendStartup());
+      await expect.poll(() => page.evaluate(async () => {
+        const cache = await caches.open("caffold-notification-diagnostics");
+        return (await cache.match("/.caffold/notification-open"))?.text();
+      })).toContain("wait: document startup");
+    });
+
+    await test.step("build B controls the original document and requests one reload", async () => {
+      await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({
+        controllerBuildId: "browser-build-b",
+        activeState: "activated",
+        activeIsController: true,
+        handoffNode: "applying",
+        navigationAttemptCount: 1,
+      });
+    });
+
+    await test.step("the original window reloads About on build B", async () => {
+      await releaseDeferredUpdateNavigation(page);
+      await expect(documentBuild).toHaveAttribute("content", "browser-build-b");
+      await waitForInitialRoute(page);
+      await expect(page).toHaveURL(fixture.origin + "/settings/about");
+      await expect(about.locator('[data-key="ui-build"] dd')).toHaveText("browser-build-b");
+      await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({
+        controllerBuildId: "browser-build-b",
+        activeState: "activated",
+        activeIsController: true,
+      });
+    });
 
     await about.getByRole("button", { name: "Copy diagnostics" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("wait: document startup");
@@ -2045,8 +2063,10 @@ async function deferUpdateNavigation(page) {
       releaseNavigation = resolve;
     });
     window.__caffoldReleaseDeferredUpdateNavigation = releaseNavigation;
-    shell.pwaUpdateLifecycle.runtime.onReloadReady = () => {
-      void navigationReleased.then(() => window.location.reload());
+    const runtime = shell.pwaUpdateLifecycle.runtime;
+    const reload = runtime.onReloadReady.bind(runtime);
+    runtime.onReloadReady = () => {
+      void navigationReleased.then(reload);
     };
   });
 }
