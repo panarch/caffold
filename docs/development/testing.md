@@ -85,7 +85,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
-| `node --test scripts/tests/*.test.mjs distribution/site/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | release versioning, notes, installer assembly and simulated GitHub and Worker publication |
+| `node --test scripts/tests/*.test.mjs distribution/site/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | PR cache cleanup with a fake GitHub CLI, release versioning, notes, installer assembly and simulated GitHub and Worker publication |
 | `desktop/macos/test-contracts` | repository root | Node, Bash, zip, unzip | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
 | `desktop/macos/test-runtime` | repository root | macOS, Xcode tools | Swift wrapper lifecycle and external stack capture |
 | `desktop/macos/test-system-status` | repository root | macOS, Xcode tools | Swift system-status behavior |
@@ -139,7 +139,7 @@ verification it performs:
 | Frontend Tests | `frontend-tests.yml` | TypeScript types, formatting and lints of `.ts` and `.css` files, colocated units, and frontend contracts |
 | Frontend Localization Layout | `localization-layout.yml` | translated controls fit the available width |
 | Documentation Contracts | `documentation-contracts.yml` | the documentation index, local links and test commands |
-| Repository Tooling Tests | `repository-tooling-tests.yml` | release versioning, notes and website publication |
+| Repository Tooling Tests | `repository-tooling-tests.yml` | PR cache cleanup, release versioning, notes and website publication |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
 | Linux Packaging Contracts | `linux-packaging-contracts.yml` | the install script, the Linux packaging checks, and the Linux release definitions |
 | Browser Tests / _project_ | `browser-tests.yml` | browser behavior, two Playwright shards per Chromium project and one WebKit job |
@@ -155,6 +155,10 @@ Node.js 26 LTS, matching the repository `.nvmrc`. `checks.yml` calls the
 general checks. Localization Layout runs directly on every pull request so
 changes to styles or fonts exercise the translated controls. `release.yml`
 calls every shared check. Each workflow tests the caller's commit directly.
+
+When a pull request from the same repository closes with or without a merge,
+[`cleanup-closed-pr-caches.yml`](../../.github/workflows/cleanup-closed-pr-caches.yml)
+deletes only caches scoped to `refs/pull/<number>/merge`. The job skips forks.
 
 After all shared checks pass, `.github/workflows/macos-release.yml` prepares
 the release in one macOS job. For a new release or release candidate it bumps
