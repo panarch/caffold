@@ -1807,6 +1807,41 @@ test(
 );
 
 test(
+  "Voice Chat rows show returned focus as their background, without a ring",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    await setup(page);
+    await page.goto("/bots/voice-chat");
+    const list = page.locator("caffold-call-list");
+    const clear = "rgba(0, 0, 0, 0)";
+
+    const call = list.locator("article").first();
+    const record = call.locator(".record");
+    await expect(call).toHaveCSS("background-color", clear);
+    await record.press("Enter");
+    const detail = page.locator("caffold-voice-chat caffold-content-dialog dialog").first();
+    await expect(detail).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(record).toBeFocused();
+    await expect(record).toHaveCSS("outline-style", "none");
+    await expect(call).not.toHaveCSS("background-color", clear);
+
+    await list.getByRole("button", { name: "연락처" }).press("Enter");
+    const contact = list.locator(".contact").first();
+    await expect(contact).toHaveCSS("background-color", clear);
+    await contact.press("Enter");
+    const dial = page.locator("caffold-call-dial dialog").first();
+    await expect(dial).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dial).toBeHidden();
+    await expect(contact).toBeFocused();
+    await expect(contact).toHaveCSS("outline-style", "none");
+    await expect(contact).not.toHaveCSS("background-color", clear);
+  },
+);
+
+test(
   "Another window reads, keeps its place and ends the original call without opening audio",
   { tag: ["@all-viewports", "@webkit"] },
   async ({ page }, info) => {
