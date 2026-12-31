@@ -138,7 +138,7 @@ commit, and takes no release-specific inputs:
 
 - `frontend-tests.yml`: frontend types, TypeScript formatting and lints, units, and contracts.
 - `documentation-contracts.yml`: documentation contracts.
-- `repository-tooling-tests.yml`: release versioning, notes, website inputs and simulated publication and recovery.
+- `repository-tooling-tests.yml`: the PR cache cleanup contract, release versioning, notes, website inputs and simulated publication and recovery.
 - `macos-packaging-contracts.yml`: portable packaging and installer contracts.
 - `linux-packaging-contracts.yml`: the install script against a local release and stand-ins for systemd, the Linux packaging checks, and the Linux workflow definitions.
 - `browser-tests.yml`: two Playwright shards each for desktop, server-changes, server-steady, foldable, and phone, and one webkit job for `@webkit` tests in WebKit, with one worker and an isolated fixture workspace per job. Browser configuration and retry behavior match ordinary CI.

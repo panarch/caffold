@@ -1,0 +1,29 @@
+name: Clean up closed PR caches
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Delete caches for the closed PR's merge ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(jq -r '.pull_request.number | numbers' "$GITHUB_EVENT_PATH")
+          if [[ ! $number =~ ^[1-9][0-9]*$ ]]; then
+            echo "Expected a positive integer pull request number" >&2
+            exit 1
+          fi
+
+          gh cache delete --repo "${GITHUB_REPOSITORY:?}" \
+            --ref "refs/pull/${number}/merge" --all --succeed-on-no-caches
