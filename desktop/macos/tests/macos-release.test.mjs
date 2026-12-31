@@ -368,7 +368,8 @@ test("Release prepares a single commit after shared checks and publishes after b
   assert.ok(siteCall.includes("uses: ./.github/workflows/website-release.yml"));
   assert.ok(siteCall.includes("release_sha: ${{ needs.prepare.outputs.release_sha }}"));
   assert.ok(siteCall.includes("website_artifact: ${{ needs.prepare.outputs.website_artifact }}"));
-  assert.doesNotMatch(siteCall, /secrets:|environment:|steps:/);
+  assert.doesNotMatch(siteCall, /environment:|steps:/);
+  assert.equal(workflowSecrets(siteCall), "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}");
   assert.ok(workflowStep(prepare, "Prepare the website").includes("version: ${{ steps.metadata.outputs.version }}"));
   assert.doesNotMatch(source + macos, /refs\/heads\/site/);
 });
@@ -439,6 +440,7 @@ test("Website Release selects a build only on direct dispatch and publishes thro
   const triggers = website.split("\npermissions:")[0];
   assert.deepEqual([...triggers.matchAll(/^  (\w+):/gm)].map(([, event]) => event), ["workflow_call", "workflow_dispatch"]);
   assert.match(triggers, /from_release:\n        type: boolean\n        default: true/);
+  assert.equal(workflowSecrets(triggers), "CLOUDFLARE_API_TOKEN:\n        required: true");
   assert.match(triggers, /workflow_dispatch:\s*$/);
   const jobs = website.split("\njobs:\n")[1];
   assert.deepEqual([...jobs.matchAll(/^  (\w+):/gm)].map(([, job]) => job), ["prepare", "publish_site"]);
@@ -472,6 +474,9 @@ test("Website Release selects a build only on direct dispatch and publishes thro
   assert.match(siteJob, /^    needs: prepare$/m);
   assert.ok(siteJob.includes("if: ${{ !cancelled() && (inputs.from_release || needs.prepare.result == 'success') }}"));
   assert.match(siteJob, /environment: website-production/);
+  const publish = workflowStep(siteJob, "Publish the website");
+  assert.ok(publish.includes("CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}"));
+  assert.ok(publish.includes("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"));
   assert.ok(siteJob.includes("RELEASE_SHA: ${{ inputs.release_sha || needs.prepare.outputs.release_sha }}"));
   assert.ok(siteJob.includes("WEBSITE_ARTIFACT: ${{ inputs.website_artifact || needs.prepare.outputs.website_artifact }}"));
   assert.ok(siteJob.includes("ref: ${{ env.RELEASE_SHA }}"));
@@ -484,6 +489,10 @@ test("Website Release selects a build only on direct dispatch and publishes thro
   ].map((step) => siteJob.indexOf(step));
   assert.ok(publication.every((index, i) => index >= 0 && (i === 0 || index > publication[i - 1])));
 });
+
+function workflowSecrets(section) {
+  return section.match(/^    secrets:((?:\n      .*|\n$)+)/m)?.[1].trim();
+}
 
 test("a release candidate is a pre-release whose notes start from the candidate before it", () => {
   const releaseJob = workflowJob(readFileSync(releaseWorkflow, "utf8"), "publish_release");

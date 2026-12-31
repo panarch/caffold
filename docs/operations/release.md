@@ -224,7 +224,9 @@ Release tag, wait for Website CI and run [Website Release](../../.github/workflo
 from `main`. The installer comes from that tag.
 
 After Homebrew, `release-*` and `resume` call the same workflow with the
-commit and website build selected during release preparation.
+commit and website build selected during release preparation. Release passes
+only `CLOUDFLARE_API_TOKEN` by name. On both paths, the publish job gets its
+value from the `website-production` environment.
 
 For both paths, the preparation script from the product dispatch commit reads
 [website main](https://github.com/caffold/caffold-website) once, including on

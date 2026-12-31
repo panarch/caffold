@@ -572,3 +572,6 @@ jobs:
     with:
       release_sha: ${{ needs.prepare.outputs.release_sha }}
       website_artifact: ${{ needs.prepare.outputs.website_artifact }}
+    # Pass the secret by name so the publish job can use its website-production value.
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
