@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   browser:
-    name: Browser Tests / ${{ matrix.project }}${{ matrix.shard_total > 1 && format(' ({0}/{1})', matrix.shard, matrix.shard_total) || '' }}
+    name: Browser Tests / ${{ matrix.project }} (${{ matrix.shard }}/${{ matrix.shard_total }})
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     strategy:
@@ -17,16 +17,28 @@ jobs:
       # one layout or all of them.
       fail-fast: false
       matrix:
-        project: [desktop, server-changes, server-steady, foldable, phone]
-        browser: [chromium]
-        shard: [1, 2]
-        shard_total: [2]
-        # What can break by engine runs once more in WebKit.
+        # Each shard needs its own server and fixture workspace.
         include:
-          - project: webkit
-            browser: webkit
-            shard: 1
-            shard_total: 1
+          - { project: desktop, browser: chromium, shard: 1, shard_total: 4 }
+          - { project: desktop, browser: chromium, shard: 2, shard_total: 4 }
+          - { project: desktop, browser: chromium, shard: 3, shard_total: 4 }
+          - { project: desktop, browser: chromium, shard: 4, shard_total: 4 }
+          - { project: phone, browser: chromium, shard: 1, shard_total: 4 }
+          - { project: phone, browser: chromium, shard: 2, shard_total: 4 }
+          - { project: phone, browser: chromium, shard: 3, shard_total: 4 }
+          - { project: phone, browser: chromium, shard: 4, shard_total: 4 }
+          - { project: foldable, browser: chromium, shard: 1, shard_total: 3 }
+          - { project: foldable, browser: chromium, shard: 2, shard_total: 3 }
+          - { project: foldable, browser: chromium, shard: 3, shard_total: 3 }
+          - { project: server-changes, browser: chromium, shard: 1, shard_total: 3 }
+          - { project: server-changes, browser: chromium, shard: 2, shard_total: 3 }
+          - { project: server-changes, browser: chromium, shard: 3, shard_total: 3 }
+          - { project: server-steady, browser: chromium, shard: 1, shard_total: 3 }
+          - { project: server-steady, browser: chromium, shard: 2, shard_total: 3 }
+          - { project: server-steady, browser: chromium, shard: 3, shard_total: 3 }
+          # What can break by engine runs once more in WebKit.
+          - { project: webkit, browser: webkit, shard: 1, shard_total: 2 }
+          - { project: webkit, browser: webkit, shard: 2, shard_total: 2 }
 
     steps:
       - name: Check out the requested source
