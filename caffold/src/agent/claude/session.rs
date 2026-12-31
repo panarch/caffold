@@ -642,7 +642,7 @@ impl ClaudeClient {
             if state.quiet_turn.is_some()
                 || state.result_observed
                 || state.unowned_turn.is_some()
-                || state.background_work
+                || state.background_tasks.is_active()
             {
                 return;
             }
@@ -927,7 +927,7 @@ mod tests {
         let session = client.require_session(SESSION).await.unwrap();
         {
             let state = session.state.lock().await;
-            assert!(state.background_work);
+            assert!(state.background_tasks.is_active());
             assert!(state.active_turn.is_none());
         }
         client

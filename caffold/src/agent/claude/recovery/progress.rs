@@ -9,9 +9,9 @@ use tokio::sync::oneshot;
 
 use crate::agent::claude::translate::block_so_far;
 use crate::agent::claude::{
-    BlockNumbers, ClaudeError, ContentBlock, ControlRequestFrame, ReplyText, SessionActivity,
-    SessionState, Steered, StreamFrame, ToolCalls, Turn, TurnOrigin, TurnStatus, UnownedTurn,
-    place_item, take_up_turn,
+    BackgroundTasks, BlockNumbers, ClaudeError, ContentBlock, ControlRequestFrame, ReplyText,
+    SessionActivity, SessionState, Steered, StreamFrame, ToolCalls, Turn, TurnOrigin, TurnStatus,
+    UnownedTurn, place_item, take_up_turn,
 };
 
 // Only the unfinished part of this process belongs here. Claude's transcript
@@ -225,7 +225,7 @@ impl Progress {
         self.steered.clone_from(&state.steered);
         self.declined.clone_from(&state.declined);
         self.activity = state.activity;
-        self.background_work = state.background_work;
+        self.background_work = state.background_tasks.is_active();
         self.backgrounded.clone_from(&state.backgrounded_tasks);
         self.reports.clone_from(&state.reported_tasks);
     }
@@ -244,10 +244,19 @@ impl Progress {
                 return;
             }
         }
+
         state.steered = self.steered;
         state.declined = self.declined;
         state.activity = self.activity;
-        state.background_work = self.background_work;
+
+        // The checkpoint knows only presence. Wait for Claude's full list
+        // before allowing replacement alongside a surviving command.
+        state.background_tasks = if self.background_work {
+            BackgroundTasks::Other
+        } else {
+            BackgroundTasks::None
+        };
+
         state.backgrounded_tasks = self.backgrounded;
         state.reported_tasks = self.reports;
     }
@@ -371,15 +380,18 @@ mod tests {
     fn a_background_task_can_span_the_start_of_an_agent_initiated_turn() {
         let state = SessionState {
             activity: Some(SessionActivity::Running),
-            background_work: true,
+            background_tasks: BackgroundTasks::LocalCommands,
             reported_tasks: vec!["report".into()],
             ..Default::default()
         };
+
         let mut checkpoint = Progress::default();
         checkpoint.capture(&state);
+
         let mut restored = SessionState::default();
         checkpoint.restore(&mut restored, None);
-        assert!(restored.background_work);
+
+        assert_eq!(restored.background_tasks, BackgroundTasks::Other);
         assert!(move_unowned_turn(&mut restored, UnownedTurnEvent::Began));
         assert_eq!(restored.unowned_turn, Some(UnownedTurn::Naming));
     }
