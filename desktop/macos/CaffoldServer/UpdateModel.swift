@@ -151,6 +151,49 @@ func caffoldLatestReleaseRequest(currentVersion: CaffoldVersion) -> URLRequest {
     return request
 }
 
+/// The menu bar checks independently of the server. Only a rate limit
+/// survives an app restart, never an unverified release.
+struct ReleaseCheckLimit: Codable {
+    let retryAt: Date
+    private let backoff: TimeInterval
+
+    init?(_ response: HTTPURLResponse, data: Data?, now: Date, previous: Self?) {
+        guard response.statusCode == 403 || response.statusCode == 429 else { return nil }
+
+        func seconds(_ name: String) -> TimeInterval? {
+            guard let text = response.value(forHTTPHeaderField: name),
+                  let value = UInt32(text) else { return nil }
+            return TimeInterval(value)
+        }
+
+        let exhausted = seconds("x-ratelimit-remaining") == 0
+        let after = seconds("retry-after") ?? 0
+        if response.statusCode == 403, !exhausted, after == 0 {
+            struct Failure: Decodable { let message: String }
+            guard let data, let failure = try? JSONDecoder().decode(Failure.self, from: data),
+                  failure.message.lowercased().contains("secondary rate limit") else { return nil }
+        }
+
+        let reset = exhausted ? seconds("x-ratelimit-reset") ?? 0 : 0
+        let deadline = max(now.addingTimeInterval(after), Date(timeIntervalSince1970: reset))
+        if deadline > now {
+            retryAt = deadline
+            backoff = 0
+        } else {
+            backoff = min(3600, max(60, (previous?.backoff ?? 0) * 2))
+            retryAt = now.addingTimeInterval(backoff)
+        }
+    }
+
+    var displayTime: String {
+        let minute = Date(timeIntervalSince1970: ceil(retryAt.timeIntervalSince1970 / 60) * 60)
+        return DateFormatter.localizedString(
+            from: minute,
+            dateStyle: Calendar.current.isDateInToday(minute) ? .none : .short,
+            timeStyle: .short
+        )
+    }
+}
 
 /// The `caffold update` arguments that update this app and record the attempt
 /// as started from the menu bar.

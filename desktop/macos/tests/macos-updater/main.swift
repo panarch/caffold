@@ -211,7 +211,9 @@ private func runTests() throws {
         return (response, releaseData)
     }
     let menuItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let defaults = UserDefaults(suiteName: "caffold-updater-tests-\(UUID().uuidString)")!
+    let suite = "caffold-updater-tests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
     let updater = ApplicationUpdater(
         currentVersion: "0.1.0",
         bundleURL: temporary,
@@ -243,6 +245,113 @@ private func runTests() throws {
         updater?.aboutStatusText == "Update available: 0.1.1",
         "About must share the same release projection as the menu"
     )
+    updater?.refreshIfStale()
+    try require(menuItem.isEnabled, "opening the menu must reuse a fresh answer")
+
+    try checkLimitHeaders()
+    try checkLimitedMenu(session: mockSession, directory: temporary, defaults: defaults)
+}
+
+private func checkLimitHeaders() throws {
+    let now = Date(timeIntervalSince1970: 1_798_701_729)
+    func limit(
+        _ status: Int, _ headers: [String: String],
+        message: String = "", previous: ReleaseCheckLimit? = nil
+    ) -> ReleaseCheckLimit? {
+        let response = HTTPURLResponse(
+            url: URL(string: "https://example.test")!,
+            statusCode: status, httpVersion: nil, headerFields: headers
+        )!
+        return ReleaseCheckLimit(
+            response, data: Data(message.utf8), now: now, previous: previous
+        )
+    }
+
+    var headers = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1798702849"]
+    let reset = Date(timeIntervalSince1970: 1_798_702_849)
+    try require(limit(403, headers)?.retryAt == reset, "wait until the primary reset")
+    headers["Retry-After"] = "1200"
+    try require(limit(429, headers)?.retryAt == now.addingTimeInterval(1200), "respect a later retry")
+    headers["Retry-After"] = "30"
+    try require(limit(403, headers)?.retryAt == reset, "respect a later reset")
+    headers["X-RateLimit-Remaining"] = "5"
+    try require(limit(403, headers)?.retryAt == now.addingTimeInterval(30), "ignore a routine reset")
+    try require(limit(503, headers) == nil, "service errors are not rate limits")
+    headers["Retry-After"] = "invalid"
+    try require(limit(403, headers) == nil, "ordinary forbidden responses allow manual retries")
+    let secondary = limit(403, headers, message: #"{"message":"Secondary rate limit exceeded"}"#)
+    try require(secondary?.retryAt == now.addingTimeInterval(60), "start with one minute")
+    try require(
+        limit(429, [:], previous: secondary)?.retryAt == now.addingTimeInterval(120),
+        "back off for repeated limits without a deadline"
+    )
+}
+
+private func checkLimitedMenu(session: URLSession, directory: URL, defaults: UserDefaults) throws {
+    func makeUpdater(_ item: NSMenuItem, using preferences: UserDefaults) -> ApplicationUpdater {
+        ApplicationUpdater(
+            currentVersion: "0.1.0", bundleURL: directory, dataDirectory: directory,
+            menuItem: item, defaults: preferences, session: session,
+            serverIsExternal: { false }, serverPort: { 5178 }, logger: { _ in }
+        )!
+    }
+
+    MockURLProtocol.handler = { request in
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 403, httpVersion: nil,
+            headerFields: ["Retry-After": "60"]
+        )!
+        return (response, Data())
+    }
+    let first = NSMenuItem()
+    let updater = makeUpdater(first, using: defaults)
+    updater.handleMenuAction()
+    try waitForCheck(first)
+    try require(!first.isEnabled && first.title.hasPrefix("Check for Updates after "), "show the limit")
+
+    let restored = NSMenuItem()
+    let restarted = makeUpdater(restored, using: defaults)
+    restarted.checkAutomatically()
+    restarted.refreshIfStale()
+    restarted.handleMenuAction()
+    try require(!restored.isEnabled && restored.title == first.title, "all checks respect a restored limit")
+
+    let otherSuite = "caffold-updater-expiry-\(UUID().uuidString)"
+    let otherDefaults = UserDefaults(suiteName: otherSuite)!
+    defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+    let expiring = NSMenuItem()
+    let short = makeUpdater(expiring, using: otherDefaults)
+    MockURLProtocol.handler = { request in
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 429, httpVersion: nil, headerFields: ["Retry-After": "1"]
+        )!
+        return (response, Data())
+    }
+    short.checkAutomatically()
+    try waitForCheck(expiring)
+    try require(!expiring.isEnabled, "a short limit disables the action too")
+    let deadline = Date().addingTimeInterval(4)
+    while !expiring.isEnabled, Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    try require(expiring.isEnabled && expiring.title == "Check for Updates…", "restore the open menu")
+
+    MockURLProtocol.handler = { request in
+        (HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!, Data())
+    }
+    short.refreshIfStale()
+    try require(expiring.title == "Checking for Updates…", "the next opening can check")
+    try waitForCheck(expiring)
+    short.refreshIfStale()
+    try require(expiring.isEnabled, "an ordinary 403 permits manual retry without polling")
+}
+
+private func waitForCheck(_ item: NSMenuItem) throws {
+    let deadline = Date().addingTimeInterval(4)
+    while item.title == "Checking for Updates…", Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    try require(item.title != "Checking for Updates…", "the update request must complete")
 }
 
 do {

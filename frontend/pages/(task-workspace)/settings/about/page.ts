@@ -44,7 +44,7 @@ export interface CaffoldUpdateTaskRequestDetail {
 export const CAFFOLD_UPDATE_TASK_REQUEST_EVENT =
   "caffold:caffold-update-task-request";
 
-/** Asks the app shell to have the server ask GitHub now. */
+/** Asks the app shell to request a manual release check. */
 export const CAFFOLD_UPDATE_CHECK_REQUEST_EVENT =
   "caffold:caffold-update-check-request";
 
@@ -86,7 +86,7 @@ export interface CaffoldUpdatesView {
   checking: boolean;
   // Null until something has answered for it.
   version: string | null;
-  latest: { text: string; url: string | null } | null;
+  latest: { text: string; url: string | null; linkLabel?: string } | null;
   lastUpdate: { text: string; state: string } | null;
   action: "reload-update" | "update-caffold" | "check-for-updates";
   actionEnabled: boolean;
@@ -118,6 +118,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   ];
 
   private active = false;
+  private retryTimer: number | undefined;
 
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
@@ -134,6 +135,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   activate() {
     if (this.active) return;
     this.active = true;
+    this.requestUpdate();
     this.dispatchEvent(
       new CustomEvent(ABOUT_STATUS_REFRESH_REQUEST_EVENT, {
         bubbles: true,
@@ -144,6 +146,22 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
 
   deactivate() {
     this.active = false;
+    window.clearTimeout(this.retryTimer);
+  }
+
+  // Only the display expires. The next check still goes through the server.
+  protected override willUpdate() {
+    window.clearTimeout(this.retryTimer);
+    const retryAt = this.caffoldUpdate?.status?.releaseRetryAt;
+    if (!this.active || !retryAt) return;
+
+    const delay = Date.parse(retryAt) - Date.now();
+    if (delay > 0) {
+      this.retryTimer = window.setTimeout(
+        () => this.requestUpdate(),
+        Math.min(delay, 2_147_483_647),
+      );
+    }
   }
 
   override render() {
@@ -495,12 +513,19 @@ function releaseUpdatesView(
     };
   }
 
+  const retryAt = Date.parse(status.releaseRetryAt ?? "");
   const latest = status.latestRelease
     ? {
         text: status.latestRelease.version,
         url: status.latestRelease.url as string | null,
       }
-    : { text: message(copy.unavailable), url: null as string | null };
+    : Number.isFinite(retryAt)
+      ? {
+          text: message(copy.checkOnGitHub),
+          url: "https://github.com/caffold/caffold/releases/latest",
+          linkLabel: message(copy.checkOnGitHub),
+        }
+      : { text: message(copy.unavailable), url: null as string | null };
   const view: Omit<CaffoldUpdatesView, "summary"> = {
     checking: false,
     version,
@@ -532,6 +557,18 @@ function releaseUpdatesView(
       actionEnabled: false,
     };
   }
+  if (!status.latestRelease && Number.isFinite(retryAt)) {
+    const waiting = retryAt > Date.now();
+    return {
+      ...view,
+      summary: waiting
+        ? message(copy.releaseRateLimited, {
+            time: directionalValue(retryTime(retryAt)),
+          })
+        : message(copy.checkAgain),
+      actionEnabled: !waiting,
+    };
+  }
   if (!status.latestRelease) {
     return {
       ...view,
@@ -560,6 +597,17 @@ function releaseUpdatesView(
   };
 }
 
+function retryTime(timestamp: number) {
+  // Don't suggest a minute that starts before the limit lifts.
+  const date = new Date(Math.ceil(timestamp / 60_000) * 60_000);
+  const sameDay = new Date().toDateString() === date.toDateString();
+  return new Intl.DateTimeFormat(displayLocale(), {
+    ...(sameDay ? {} : { month: "short", day: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
 // The Updates section's rows. The last update has one once an update ended.
 function updateRows(view: CaffoldUpdatesView): SettingsDetailRow[] {
   const checking = { value: message(copy.checking), kind: "loading" } as const;
@@ -570,9 +618,11 @@ function updateRows(view: CaffoldUpdatesView): SettingsDetailRow[] {
       value: view.latest.text,
       kind: "link",
       href: view.latest.url,
-      linkLabel: message(copy.openTextReleaseInNewTab, {
-        text: view.latest.text,
-      }),
+      linkLabel:
+        view.latest.linkLabel ??
+        message(copy.openTextReleaseInNewTab, {
+          text: view.latest.text,
+        }),
     };
   } else if (view.latest) {
     latest = { value: view.latest.text };

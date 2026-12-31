@@ -130,6 +130,37 @@ test("tells each update state in one sentence", () => {
   assert.deepEqual(offer(running), { action: "update-caffold", actionEnabled: false });
 });
 
+test("a GitHub limit keeps the HTTP diagnosis and leaves window reload available", (t) => {
+  t.after(() => applyDisplayLocale("en"));
+  applyDisplayLocale("ko");
+  const limited = answered({
+    releaseError: "GitHub answered HTTP 429 Too Many Requests.",
+    releaseRetryAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  const view = caffoldUpdatesView(limited);
+  assert.match(view.summary, /GitHub 요청 한도/);
+  assert.doesNotMatch(view.summary, /429/);
+  assert.equal(view.actionEnabled, false);
+  assert.equal(view.latest.text, "GitHub에서 확인");
+  const reload = caffoldUpdatesView(limited, null, true);
+  assert.equal(reload.action, "reload-update");
+  assert.equal(reload.actionEnabled, true);
+
+  const about = registry.element("caffold-settings-about-page").prototype;
+  const diagnostics = about.diagnosticsText.call({ caffoldUpdate: limited });
+  assert.match(diagnostics, /HTTP 429 Too Many Requests/);
+});
+
+test("invalid retry times leave an ordinary failure actionable", () => {
+  const view = caffoldUpdatesView(answered({
+    releaseError: "GitHub answered HTTP 403 Forbidden.",
+    releaseRetryAt: "invalid",
+  }));
+  assert.match(view.summary, /HTTP 403/);
+  assert.equal(view.actionEnabled, true);
+  assert.equal(view.latest.url, null);
+});
+
 test("keeps the last answer on show while a check runs", () => {
   const last = answered({
     ...NEWER,

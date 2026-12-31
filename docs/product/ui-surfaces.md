@@ -1376,8 +1376,10 @@ Settings includes:
   **Reload to update** and shows the same progress as the update dialog.
   Otherwise the button reads **Update Caffold** when the server
   offers an update Task, and stays disabled while an update runs. Otherwise it
-  reads **Check for Updates**, which has the server ask GitHub at once and
-  keeps the last answer on show until it replies. **Update Caffold** opens a
+  reads **Check for Updates** and keeps the last answer visible during the
+  check. While GitHub limits requests, the card shows when you can check
+  again, disables the check button and links to GitHub's latest release page
+  from the latest version row. **Update Caffold** opens a
   dialog with the Start Task dialog's geometry that confirms the update and
   chooses the agent; the Task starts in the update directory with the
   directory's Section's last turn settings when the Task list knows that

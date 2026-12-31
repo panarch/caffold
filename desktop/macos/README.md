@@ -104,8 +104,8 @@ setup fails.
   when available, and a link to its settings. Integrations show details for
   Git, GitHub CLI, and Voice.
 - The About panel shows the version, source commit, and local package date and time.
-- The app checks the latest stable GitHub Release at launch and when its menu is reopened after six hours.
-- `Check for Updates…` runs an approved `caffold update`, which installs the release through Homebrew, restarts Caffold, and puts the previous app back if the new one does not start. The app that is running when the update ends shows its result.
+- The app [checks for releases](../../docs/operations/release.md#checking-for-releases) at launch and when the menu opens. During a GitHub rate limit, the disabled menu item shows when you can check again.
+- `Check for Updates…` checks for a release. Confirming an update runs `caffold update`, which installs the release through Homebrew, restarts Caffold, and puts the previous app back if the new one does not start. The app that is running when the update ends shows its result.
 - Data is stored in `~/Library/Application Support/Caffold/data`.
 - Voice input uses the provider chosen in **Settings → Voice Input**.
   Downloading the pinned multilingual Whisper `large-v3-turbo` model (about

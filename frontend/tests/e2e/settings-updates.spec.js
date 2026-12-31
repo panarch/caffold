@@ -332,6 +332,69 @@ test("names a newer release first in the Settings list and opens About from it",
   await expect(update).toHaveCount(0);
 });
 
+test("About offers the release page while GitHub limits checks and restores the action at expiry", {
+  tag: ["@all-viewports", "@webkit"]
+}, async ({ page }, testInfo) => {
+  const now = new Date("2026-12-31T07:22:09Z");
+  // Retry-After deadlines can include the server clock's subsecond precision.
+  const retryAt = "2026-12-31T07:40:49.123456789Z";
+  await page.clock.install({ time: new Date(now.getTime() - 60_000) });
+  await page.clock.pauseAt(now);
+  await answerUpdates(page, {
+    version: "0.39.0",
+    releaseError: "GitHub answered HTTP 403 Forbidden.",
+    releaseRetryAt: retryAt,
+  });
+  let checks = 0;
+  await page.route("**/api/caffold/update/check", route => {
+    checks += 1;
+    return route.fulfill({ json: mockCaffoldUpdate({
+      version: "0.39.0",
+      latestRelease: { version: "0.39.0", url: "https://github.com/caffold/caffold/releases/tag/v0.39.0" },
+    }) });
+  });
+  await page.goto("/settings/about");
+  const updates = updatesSection(page);
+  const summary = updates.locator("[data-updates-summary]");
+  const button = updates.getByRole("button");
+  const link = updatesValue(page, "latest-release").getByRole("link");
+  await expect(summary).toContainText("GitHub’s request limit has been reached.");
+  await expect(button).toBeDisabled();
+  await expect(link).toHaveAttribute("href", "https://github.com/caffold/caffold/releases/latest");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect.poll(() => workspaceTargets(page, "settings:about:")).toEqual([
+    ["latest-release", "Check on GitHub"],
+    ["copy-diagnostics", "Copy diagnostics"],
+  ]);
+
+  await setPageDisplayLocale(page, "ko");
+  await expect(link).toHaveAccessibleName("GitHub에서 확인");
+  const time = await page.evaluate(() => new Intl.DateTimeFormat("ko", {
+    hour: "numeric", minute: "2-digit",
+  }).format(new Date("2026-12-31T07:41:00Z")));
+  await expect(summary).toContainText(time);
+  await expect(button).toHaveAccessibleName("업데이트 확인");
+  for (const item of [summary, button, updates]) {
+    expect(await item.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  await captureReviewScreenshot(page, testInfo, "about-rate-limit");
+
+  await link.focus();
+  await page.clock.fastForward(Date.parse(retryAt) - now.getTime() - 1);
+  await expect(button).toBeDisabled();
+  await page.clock.fastForward(1);
+  await expect(button).toBeEnabled();
+  await expect(link).toBeFocused();
+  await expect.poll(() => workspaceTargets(page, "settings:about:")).toContainEqual(
+    ["check-for-updates", "업데이트 확인"],
+  );
+  await expect(summary).toHaveText("이제 업데이트를 다시 확인할 수 있습니다.");
+  expect(checks).toBe(0);
+  await button.press("Enter");
+  await expect(summary).toHaveText("Caffold가 최신 버전입니다.");
+  expect(checks).toBe(1);
+});
+
 test("Check for Updates asks GitHub now and offers the update it finds", { tag: "@server-changes" }, async ({ page }) => {
   const updated = mockCaffoldUpdate({
     lastAttempt: {

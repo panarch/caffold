@@ -3,7 +3,10 @@
 //! update Task.
 
 use std::{
+    fs::File,
     future::Future,
+    io::{self, Read},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     pin::Pin,
     sync::Arc,
@@ -15,8 +18,11 @@ use axum::{
     extract::State,
     routing::{get, post},
 };
+use chrono::{DateTime, Utc};
+use reqwest::StatusCode;
 use semver::Version;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
 use tokio::sync::Mutex;
 
 #[cfg(target_os = "linux")]
@@ -26,14 +32,15 @@ use crate::update::{HomebrewRecord, homebrew_record};
 use crate::{
     fs::RootedFs,
     update::{
-        Attempt, AttemptOutcome, AttemptRecords, LatestRelease, UPDATES_DIRECTORY,
+        Attempt, AttemptOutcome, AttemptRecords, LatestRelease, ReleaseError, UPDATES_DIRECTORY,
         fetch_latest_release, process_alive,
     },
 };
 
-/// GitHub is asked again once its answer is this old, the same as the
-/// menu-bar app's own check.
+/// Automatic checks reuse successful answers for as long as the menu bar does.
 const RELEASE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const FAILURE_INTERVAL: Duration = Duration::from_secs(5 * 60);
+const LIMIT_FILE: &str = "release-limit.json";
 
 /// The server's place among Caffold's files.
 pub(super) struct UpdateConfig {
@@ -70,6 +77,7 @@ impl UpdateRoutes {
         config: UpdateConfig,
         sources: Arc<dyn UpdateSources>,
     ) -> Self {
+        let release = ReleaseCheck::restore(&config.data_dir);
         Self {
             service: UpdateService {
                 fs,
@@ -81,16 +89,16 @@ impl UpdateRoutes {
                 install_root: config.install_root,
                 port: config.port,
                 sources,
-                release: Arc::new(Mutex::new(None)),
+                release: Arc::new(Mutex::new(release)),
             },
         }
     }
 
-    /// Asks GitHub once when the server starts.
+    /// Checks on startup unless a GitHub rate limit is still in force.
     pub(super) fn check_release_in_background(&self) {
         let service = self.service.clone();
         tokio::spawn(async move {
-            let _ = service.latest_release("startup").await;
+            let _ = service.latest_release(ReleaseRequest::Startup).await;
         });
     }
 
@@ -104,14 +112,14 @@ impl UpdateRoutes {
 }
 
 async fn update_status(State(service): State<UpdateService>) -> Json<UpdateStatusResponse> {
-    let release = service.latest_release("status").await;
+    let release = service.latest_release(ReleaseRequest::Status).await;
     Json(service.status(release).await)
 }
 
-/// Asks GitHub now, whatever the age of the last answer, for someone who
-/// chose to check.
+/// A manual check bypasses an ordinary cached answer, including a failure.
+/// GitHub's rate limit applies to manual requests too.
 async fn check_for_update(State(service): State<UpdateService>) -> Json<UpdateStatusResponse> {
-    let release = service.current_release().await;
+    let release = service.latest_release(ReleaseRequest::Manual).await;
     Json(service.status(release).await)
 }
 
@@ -129,13 +137,31 @@ struct UpdateService {
     release: Arc<Mutex<Option<ReleaseCheck>>>,
 }
 
+#[derive(Clone, Copy)]
+enum ReleaseRequest {
+    Startup,
+    Status,
+    Manual,
+}
+
+#[derive(Clone)]
 struct ReleaseCheck {
     checked_at: Instant,
     result: Result<LatestRelease, String>,
+    limit: Option<ReleaseLimit>,
+}
+
+/// Persist only the cooldown, never response bodies or cached releases.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct ReleaseLimit {
+    status: u16,
+    retry_at: DateTime<Utc>,
+    backoff_seconds: u32,
 }
 
 impl UpdateService {
-    async fn status(&self, release: Result<LatestRelease, String>) -> UpdateStatusResponse {
+    async fn status(&self, check: ReleaseCheck) -> UpdateStatusResponse {
+        let release = check.result;
         let version =
             Version::parse(env!("CARGO_PKG_VERSION")).expect("the package version is semver");
         let update_available = release
@@ -161,6 +187,7 @@ impl UpdateService {
             version: version.to_string(),
             latest_release,
             release_error,
+            release_retry_at: check.limit.map(|limit| limit.retry_at),
             update_available,
             update_task,
             last_attempt,
@@ -168,44 +195,46 @@ impl UpdateService {
         }
     }
 
-    /// The newest release, asking GitHub again once the last answer is old.
-    /// Requests that arrive during a check wait for that check.
-    async fn latest_release(&self, trigger: &'static str) -> Result<LatestRelease, String> {
-        let mut check = self.release.lock().await;
-        if let Some(check) = check.as_ref()
-            && check.checked_at.elapsed() < RELEASE_CHECK_INTERVAL
-        {
-            return check.result.clone();
-        }
-        let trigger = if check.is_some() { "expired" } else { trigger };
-        self.ask_github(&mut check, trigger).await
-    }
-
-    /// The newest release as GitHub tells it after this request arrived. A
-    /// check that ends while this request waits for it answers this request
-    /// too.
-    async fn current_release(&self) -> Result<LatestRelease, String> {
+    /// One request at a time. An answer completed while a manual check
+    /// waited satisfies that check too.
+    async fn latest_release(&self, request: ReleaseRequest) -> ReleaseCheck {
         let arrived_at = Instant::now();
-        let mut check = self.release.lock().await;
-        if let Some(check) = check.as_ref()
-            && check.checked_at > arrived_at
+        let mut cached = self.release.lock().await;
+        if let Some(check) = cached.as_ref()
+            && (check.checked_at > arrived_at || check.reusable(request))
         {
-            return check.result.clone();
+            return check.clone();
         }
-        self.ask_github(&mut check, "manual").await
-    }
 
-    async fn ask_github(
-        &self,
-        check: &mut Option<ReleaseCheck>,
-        trigger: &'static str,
-    ) -> Result<LatestRelease, String> {
-        let result = self.sources.latest_release(trigger).await;
-        *check = Some(ReleaseCheck {
+        let trigger = match request {
+            ReleaseRequest::Manual => "manual",
+            _ if cached.is_some() => "expired",
+            ReleaseRequest::Startup => "startup",
+            ReleaseRequest::Status => "status",
+        };
+        let answer = self.sources.latest_release(trigger).await;
+        let previous = cached.as_ref().and_then(|check| check.limit);
+        let limit = match &answer {
+            Err(ReleaseError::RateLimited { status, retry_at }) => {
+                Some(ReleaseLimit::new(*status, *retry_at, previous))
+            }
+            _ => None,
+        };
+        let check = ReleaseCheck {
             checked_at: Instant::now(),
-            result: result.clone(),
-        });
-        result
+            result: answer.map_err(|error| error.to_string()),
+            limit,
+        };
+        *cached = Some(check.clone());
+
+        if let Some(limit) = limit {
+            let directory = self.data_dir.clone();
+            let saved = tokio::task::spawn_blocking(move || limit.save(&directory)).await;
+            if !matches!(saved, Ok(Ok(()))) {
+                tracing::warn!("Could not save the Caffold release check retry time");
+            }
+        }
+        check
     }
 
     /// The newest finished attempt, and the attempt still running in a live
@@ -280,6 +309,68 @@ impl UpdateService {
     }
 }
 
+impl ReleaseCheck {
+    fn reusable(&self, request: ReleaseRequest) -> bool {
+        if let Some(limit) = self.limit {
+            return limit.retry_at > Utc::now();
+        }
+        let interval = if self.result.is_ok() {
+            RELEASE_CHECK_INTERVAL
+        } else {
+            FAILURE_INTERVAL
+        };
+        !matches!(request, ReleaseRequest::Manual) && self.checked_at.elapsed() < interval
+    }
+
+    fn restore(directory: &Path) -> Option<Self> {
+        let file = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(directory.join(LIMIT_FILE))
+            .ok()?;
+        if !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        let limit: ReleaseLimit = serde_json::from_reader(file.take(1024)).ok()?;
+        if !matches!(limit.status, 403 | 429) || limit.retry_at <= Utc::now() {
+            return None;
+        }
+        let status = StatusCode::from_u16(limit.status).ok()?;
+        Some(Self {
+            checked_at: Instant::now(),
+            result: Err(format!("GitHub answered HTTP {status}.")),
+            limit: Some(limit),
+        })
+    }
+}
+
+impl ReleaseLimit {
+    fn new(status: StatusCode, retry_at: Option<DateTime<Utc>>, previous: Option<Self>) -> Self {
+        // A secondary limit without timing hints starts at one minute.
+        // There is no polling loop. Only the next use can ask again.
+        let backoff_seconds = if retry_at.is_some() {
+            0
+        } else {
+            previous.map_or(60, |limit| {
+                limit.backoff_seconds.saturating_mul(2).clamp(60, 3600)
+            })
+        };
+        Self {
+            status: status.as_u16(),
+            retry_at: retry_at
+                .unwrap_or_else(|| Utc::now() + Duration::from_secs(backoff_seconds.into())),
+            backoff_seconds,
+        }
+    }
+
+    fn save(self, directory: &Path) -> io::Result<()> {
+        let file = NamedTempFile::new_in(directory)?;
+        serde_json::to_writer(&file, &self)?;
+        file.persist(directory.join(LIMIT_FILE))?;
+        Ok(())
+    }
+}
+
 /// The command an update Task runs, with every path quoted for the shell.
 #[cfg(target_os = "linux")]
 fn update_command(caffold: &Path, install_root: &Path, data_dir: &Path, port: u16) -> String {
@@ -324,6 +415,9 @@ struct UpdateStatusResponse {
     /// Why the newest release is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     release_error: Option<String>,
+    /// Earliest time a rate-limited check may reach GitHub again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_retry_at: Option<DateTime<Utc>>,
     update_available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     update_task: Option<UpdateTaskResponse>,
@@ -383,7 +477,10 @@ type SourceFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// What the status reads outside this server.
 trait UpdateSources: Send + Sync {
-    fn latest_release(&self, trigger: &'static str) -> SourceFuture<Result<LatestRelease, String>>;
+    fn latest_release(
+        &self,
+        trigger: &'static str,
+    ) -> SourceFuture<Result<LatestRelease, ReleaseError>>;
     #[cfg(target_os = "macos")]
     fn homebrew_record(&self) -> SourceFuture<HomebrewRecord>;
     fn alive(&self, pid: u32) -> bool;
@@ -392,7 +489,10 @@ trait UpdateSources: Send + Sync {
 struct SystemSources;
 
 impl UpdateSources for SystemSources {
-    fn latest_release(&self, trigger: &'static str) -> SourceFuture<Result<LatestRelease, String>> {
+    fn latest_release(
+        &self,
+        trigger: &'static str,
+    ) -> SourceFuture<Result<LatestRelease, ReleaseError>> {
         Box::pin(fetch_latest_release(Some(trigger)))
     }
 
@@ -408,7 +508,7 @@ impl UpdateSources for SystemSources {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::RwLock;
+    use std::{fs, os::unix::fs::symlink, sync::RwLock};
 
     use axum::{
         body::Body,
@@ -426,7 +526,7 @@ mod tests {
 
     struct FakeSources {
         /// What GitHub answers now.
-        release: RwLock<Result<LatestRelease, String>>,
+        release: RwLock<Result<LatestRelease, ReleaseError>>,
         #[cfg(target_os = "macos")]
         homebrew: HomebrewRecord,
         alive: bool,
@@ -436,7 +536,7 @@ mod tests {
     impl FakeSources {
         fn new(release: Result<&str, &str>) -> Self {
             Self {
-                release: RwLock::new(release.map(published).map_err(str::to_string)),
+                release: RwLock::new(release.map(published).map_err(|s| s.to_string().into())),
                 #[cfg(target_os = "macos")]
                 homebrew: HomebrewRecord::Installed(None),
                 alive: true,
@@ -456,7 +556,7 @@ mod tests {
         fn latest_release(
             &self,
             trigger: &'static str,
-        ) -> SourceFuture<Result<LatestRelease, String>> {
+        ) -> SourceFuture<Result<LatestRelease, ReleaseError>> {
             self.release_requests.write().unwrap().push(trigger);
             let release = self.release.read().unwrap().clone();
             Box::pin(async move { release })
@@ -654,6 +754,131 @@ mod tests {
             *server.sources.release_requests.read().unwrap(),
             ["status", "expired"]
         );
+    }
+
+    #[tokio::test]
+    async fn failures_expire_early_and_allow_an_immediate_manual_check() {
+        let server = server(FakeSources::new(Err("offline")), None);
+        let failed = status(&server).await;
+        assert!(failed.get("releaseRetryAt").is_none());
+        assert_eq!(status(&server).await, failed);
+
+        server
+            .routes
+            .service
+            .release
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .checked_at = Instant::now() - FAILURE_INTERVAL;
+        assert_eq!(status(&server).await, failed);
+        *server.sources.release.write().unwrap() = Ok(published(&newer()));
+        assert_eq!(check(&server).await["updateAvailable"], true);
+        assert_eq!(
+            *server.sources.release_requests.read().unwrap(),
+            ["status", "expired", "manual"]
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_first_read_after_a_limit_refreshes_the_answer() {
+        let server = server(FakeSources::new(Ok(&newer())), None);
+        *server.sources.release.write().unwrap() = Err(ReleaseError::RateLimited {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            retry_at: None,
+        });
+        let limited = status(&server).await;
+        assert_eq!(
+            limited["releaseError"],
+            "GitHub answered HTTP 429 Too Many Requests."
+        );
+        assert!(limited["releaseRetryAt"].is_string());
+        assert_eq!(check(&server).await, limited);
+        assert_eq!(status(&server).await, limited);
+
+        server
+            .routes
+            .service
+            .release
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .limit
+            .as_mut()
+            .unwrap()
+            .retry_at = DateTime::UNIX_EPOCH;
+        *server.sources.release.write().unwrap() = Ok(published(&newer()));
+        let (first, second) = tokio::join!(status(&server), status(&server));
+        assert_eq!(first, second);
+        assert!(first.get("releaseRetryAt").is_none());
+        assert_eq!(first["updateAvailable"], true);
+        assert_eq!(
+            *server.sources.release_requests.read().unwrap(),
+            ["status", "expired"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_storage_failure_still_blocks_manual_checks_in_memory() {
+        let server = server(FakeSources::new(Err("offline")), None);
+        fs::create_dir(server.data_dir.join(LIMIT_FILE)).unwrap();
+        assert!(ReleaseCheck::restore(&server.data_dir).is_none());
+        *server.sources.release.write().unwrap() = Err(ReleaseError::RateLimited {
+            status: StatusCode::FORBIDDEN,
+            retry_at: Some(Utc::now() + Duration::from_secs(120)),
+        });
+
+        let limited = status(&server).await;
+        assert!(limited["releaseRetryAt"].is_string());
+        assert_eq!(check(&server).await, limited);
+        assert_eq!(*server.sources.release_requests.read().unwrap(), ["status"]);
+    }
+
+    #[test]
+    fn ignores_invalid_and_expired_cooldowns_on_startup() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(LIMIT_FILE);
+        fs::write(&path, "invalid").unwrap();
+        assert!(ReleaseCheck::restore(directory.path()).is_none());
+        let expired = ReleaseLimit::new(StatusCode::FORBIDDEN, Some(DateTime::UNIX_EPOCH), None);
+        expired.save(directory.path()).unwrap();
+        assert!(ReleaseCheck::restore(directory.path()).is_none());
+    }
+
+    #[test]
+    fn restoring_and_saving_a_limit_never_follows_a_link() {
+        let directory = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let limit = ReleaseLimit::new(StatusCode::FORBIDDEN, None, None);
+        limit.save(other.path()).unwrap();
+        let target = other.path().join(LIMIT_FILE);
+        symlink(&target, directory.path().join(LIMIT_FILE)).unwrap();
+        assert!(ReleaseCheck::restore(directory.path()).is_none());
+
+        let replacement = ReleaseLimit::new(StatusCode::TOO_MANY_REQUESTS, None, None);
+        replacement.save(directory.path()).unwrap();
+        let original = ReleaseCheck::restore(other.path()).unwrap();
+        assert_eq!(original.limit.unwrap().status, 403);
+        assert_eq!(
+            ReleaseCheck::restore(directory.path())
+                .unwrap()
+                .limit
+                .unwrap()
+                .status,
+            429
+        );
+    }
+
+    #[test]
+    fn repeated_limits_without_a_deadline_back_off_to_an_hour() {
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        let mut limit = ReleaseLimit::new(status, None, None);
+        for expected in [60, 120, 240, 480, 960, 1920, 3600, 3600] {
+            assert_eq!(limit.backoff_seconds, expected);
+            limit = ReleaseLimit::new(status, None, Some(limit));
+        }
     }
 
     #[tokio::test]

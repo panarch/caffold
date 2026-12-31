@@ -94,6 +94,21 @@ test("the regular server keeps Codex settings out of the developer's Codex home"
   );
 });
 
+test("regular and live test servers keep release checks on loopback", async () => {
+  const environment = { CAFFOLD_LATEST_RELEASE_URL: "https://example.test/latest" };
+  const regular = await createRegularPlaywrightServer(environment);
+  const live = await createLivePlaywrightServer({
+    codexBin: process.execPath,
+    environment,
+    runtimeRoot: resolve(repoRoot, "target", "test-runtime"),
+    serverScript: resolve(repoRoot, "tests", "live", "caffold-live-server.mjs"),
+  });
+
+  for (const config of [regular, live]) {
+    assert.equal(config.webServer.env.CAFFOLD_LATEST_RELEASE_URL, "http://127.0.0.1:9/");
+  }
+});
+
 test("reuses the invocation port when Playwright reloads its config", async (t) => {
   const environment = {};
   const firstConfig = await createRegularPlaywrightServer(environment);

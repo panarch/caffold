@@ -1,7 +1,7 @@
 use std::{env, time::Duration};
 
 use chrono::{DateTime, Utc};
-use reqwest::{Client, Response};
+use reqwest::{Client, Response, StatusCode, header::HeaderMap};
 use semver::Version;
 use serde::Deserialize;
 use tokio::time::timeout;
@@ -24,12 +24,30 @@ pub(crate) struct LatestRelease {
     pub(crate) url: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum ReleaseError {
+    #[error("{0}")]
+    Other(String),
+    /// The server chooses a backoff when GitHub gives no usable deadline.
+    #[error("GitHub answered HTTP {status}.")]
+    RateLimited {
+        status: StatusCode,
+        retry_at: Option<DateTime<Utc>>,
+    },
+}
+
+impl From<String> for ReleaseError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
 /// The newest stable Caffold release, or why Caffold could not learn it.
 /// Only server checks carry a trigger. Keep response details out of the
 /// Linux update worker's log, which is printed to the caller.
 pub(crate) async fn fetch_latest_release(
     server_trigger: Option<&'static str>,
-) -> Result<LatestRelease, String> {
+) -> Result<LatestRelease, ReleaseError> {
     let url = env::var(LATEST_RELEASE_OVERRIDE).unwrap_or_else(|_| LATEST_RELEASE.to_string());
     fetch_from(&Client::new(), &url, server_trigger).await
 }
@@ -38,7 +56,7 @@ async fn fetch_from(
     client: &Client,
     url: &str,
     server_trigger: Option<&str>,
-) -> Result<LatestRelease, String> {
+) -> Result<LatestRelease, ReleaseError> {
     let requested_at = Utc::now();
     let response = client
         .get(url)
@@ -52,9 +70,9 @@ async fn fetch_from(
     let status = response.status();
     if !status.is_success() {
         if let Some(trigger) = server_trigger {
-            log_http_error(response, trigger, requested_at).await;
+            return Err(server_error(response, trigger, requested_at).await);
         }
-        return Err(format!("GitHub answered HTTP {status}."));
+        return Err(format!("GitHub answered HTTP {status}.").into());
     }
 
     let body = response
@@ -68,7 +86,8 @@ async fn fetch_from(
         return Err(format!(
             "GitHub named a draft or pre-release as the latest Caffold: {}",
             release.tag_name
-        ));
+        )
+        .into());
     }
     let version = release_version(&release.tag_name)?;
     Ok(LatestRelease {
@@ -77,7 +96,11 @@ async fn fetch_from(
     })
 }
 
-async fn log_http_error(mut response: Response, trigger: &str, requested_at: DateTime<Utc>) {
+async fn server_error(
+    mut response: Response,
+    trigger: &str,
+    requested_at: DateTime<Utc>,
+) -> ReleaseError {
     // A slow error page should not hold up everyone waiting for the check.
     let message = timeout(Duration::from_secs(1), error_message(&mut response))
         .await
@@ -96,6 +119,47 @@ async fn log_http_error(mut response: Response, trigger: &str, requested_at: Dat
         github_message = ?message,
         "Caffold release check failed"
     );
+
+    http_error(response.status(), response.headers(), &message, Utc::now())
+}
+
+/// Only a depleted primary quota makes the routine reset header a deadline.
+/// A secondary limit can arrive while the primary quota is still available.
+fn http_error(
+    status: StatusCode,
+    headers: &HeaderMap,
+    message: &str,
+    now: DateTime<Utc>,
+) -> ReleaseError {
+    let other = || ReleaseError::Other(format!("GitHub answered HTTP {status}."));
+    if !matches!(
+        status,
+        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+    ) {
+        return other();
+    }
+
+    let seconds = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
+    let exhausted = seconds("x-ratelimit-remaining") == Some(0);
+    let after = seconds("retry-after").filter(|s| *s > 0);
+    if status == StatusCode::FORBIDDEN
+        && !exhausted
+        && after.is_none()
+        && !message
+            .to_ascii_lowercase()
+            .contains("secondary rate limit")
+    {
+        return other();
+    }
+
+    let reset = seconds("x-ratelimit-reset")
+        .and_then(|s| DateTime::from_timestamp(i64::from(s), 0))
+        .filter(|at| exhausted && *at > now);
+    let after = after.map(|s| now + Duration::from_secs(s.into()));
+    ReleaseError::RateLimited {
+        status,
+        retry_at: reset.max(after),
+    }
 }
 
 async fn error_message(response: &mut Response) -> String {
@@ -262,7 +326,7 @@ mod tests {
                 .await
                 .unwrap_err();
 
-            assert!(problem.starts_with(expected), "{problem}");
+            assert!(problem.to_string().starts_with(expected), "{problem}");
         }
     }
 
@@ -273,7 +337,9 @@ mod tests {
             .unwrap_err();
 
         assert!(
-            problem.starts_with("Caffold could not reach GitHub"),
+            problem
+                .to_string()
+                .starts_with("Caffold could not reach GitHub"),
             "{problem}"
         );
     }
@@ -301,7 +367,7 @@ mod tests {
         let problem = fetch_from(&Client::new(), &url, Some("manual"))
             .await
             .unwrap_err();
-        assert_eq!(problem, "GitHub answered HTTP 403 Forbidden.");
+        assert_eq!(problem.to_string(), "GitHub answered HTTP 403 Forbidden.");
 
         let logged = fs::read_to_string(log.path()).unwrap();
         assert_eq!(logged.lines().count(), 1);
@@ -328,7 +394,7 @@ mod tests {
         let (log, _guard) = capture_log();
 
         let problem = fetch_from(&Client::new(), &url, None).await.unwrap_err();
-        assert_eq!(problem, "GitHub answered HTTP 403 Forbidden.");
+        assert_eq!(problem.to_string(), "GitHub answered HTTP 403 Forbidden.");
         assert!(fs::read(log.path()).unwrap().is_empty());
     }
 
@@ -340,7 +406,7 @@ mod tests {
             .unwrap();
         let (log, _guard) = capture_log();
 
-        log_http_error(response.into(), "startup", Utc::now()).await;
+        server_error(response.into(), "startup", Utc::now()).await;
 
         let logged = fs::read_to_string(log.path()).unwrap();
         assert!(logged.contains("status=429"));
@@ -355,6 +421,90 @@ mod tests {
             .with_writer(log.reopen().unwrap())
             .finish();
         (log, set_default(subscriber))
+    }
+
+    #[test]
+    fn a_primary_limit_waits_for_both_deadlines() {
+        let now = DateTime::from_timestamp(1_798_701_729, 0).unwrap();
+        let status = StatusCode::FORBIDDEN;
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", "0".parse().unwrap());
+        headers.insert("x-ratelimit-reset", "1798702849".parse().unwrap());
+        headers.insert("retry-after", "30".parse().unwrap());
+        assert_eq!(
+            http_error(status, &headers, "", now),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: DateTime::from_timestamp(1_798_702_849, 0)
+            }
+        );
+
+        headers.insert("retry-after", "1200".parse().unwrap());
+        assert_eq!(
+            http_error(status, &headers, "", now),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: Some(now + Duration::from_secs(1200))
+            }
+        );
+    }
+
+    #[test]
+    fn a_secondary_limit_ignores_the_reset_of_a_quota_with_capacity() {
+        let now = DateTime::from_timestamp(1_798_701_729, 0).unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", "30".parse().unwrap());
+        headers.insert("x-ratelimit-reset", "1798702849".parse().unwrap());
+        let status = StatusCode::FORBIDDEN;
+        assert!(matches!(
+            http_error(status, &headers, "Access denied", now),
+            ReleaseError::Other(_)
+        ));
+        assert_eq!(
+            http_error(status, &headers, "Secondary rate limit exceeded", now),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: None
+            }
+        );
+
+        headers.insert("retry-after", "10".parse().unwrap());
+        assert_eq!(
+            http_error(status, &headers, "", now),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: Some(now + Duration::from_secs(10))
+            }
+        );
+        assert!(matches!(
+            http_error(StatusCode::BAD_GATEWAY, &headers, "", now),
+            ReleaseError::Other(_)
+        ));
+    }
+
+    #[test]
+    fn missing_or_malformed_deadlines_use_the_local_backoff() {
+        let mut headers = HeaderMap::new();
+        headers.insert("retry-after", "invalid".parse().unwrap());
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(
+            http_error(status, &headers, "", Utc::now()),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: None
+            }
+        );
+
+        headers.insert("x-ratelimit-remaining", "0".parse().unwrap());
+        headers.insert("x-ratelimit-reset", "1".parse().unwrap());
+        let status = StatusCode::FORBIDDEN;
+        assert_eq!(
+            http_error(status, &headers, "", Utc::now()),
+            ReleaseError::RateLimited {
+                status,
+                retry_at: None
+            }
+        );
     }
 
     #[tokio::test]

@@ -34,7 +34,7 @@ pub(crate) use linux::{UpdateRequest, caffold_link};
 pub(crate) use mac::{HomebrewRecord, UpdateRequest, homebrew_record};
 pub(crate) use process::process_alive;
 pub(crate) use records::{Attempt, AttemptOutcome, AttemptRecords};
-pub(crate) use release::{LatestRelease, fetch_latest_release};
+pub(crate) use release::{LatestRelease, ReleaseError, fetch_latest_release};
 
 /// The data directory's update records. An update Task works here too.
 pub(crate) const UPDATES_DIRECTORY: &str = "caffold-updates";

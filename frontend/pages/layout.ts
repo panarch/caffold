@@ -637,8 +637,8 @@ export class CaffoldAppShell extends CaffoldElement {
   }
 
   /**
-   * Has the server ask GitHub now, for About's Check for Updates. The last
-   * answer stays on show while the check runs.
+   * Requests a manual check for About. The last answer stays on show
+   * while the server checks or reports an active GitHub limit.
    */
   private checkCaffoldUpdate() {
     if (!this.caffoldUpdateCheck) {

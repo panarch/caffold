@@ -36,7 +36,9 @@ impl Processes for LinuxHost {}
 
 impl Host for LinuxHost {
     async fn latest_release(&self) -> Result<LatestRelease, String> {
-        fetch_latest_release(None).await
+        fetch_latest_release(None)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     async fn install_version(&self, version: &Version, directory: &Path) -> Result<(), String> {

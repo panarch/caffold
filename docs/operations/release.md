@@ -274,6 +274,12 @@ Published version tags and assets are not overwritten. If installation reveals a
 - Only the worker writes its attempt, except that the next attempt marks one whose worker is gone `interrupted`. The ten newest attempts are kept. Each outcome carries a short `reason` the menu-bar app and browser show as written.
 - The server offers an update Task only when what installed it started it: the menu-bar app passes `--app-bundle`, and the Linux systemd unit passes `--install-root`. A server started any other way offers the release page instead.
 
+### Checking for releases
+
+The server and the macOS menu bar each check the latest stable GitHub release at startup. After a successful check, the next browser status request (`GET /api/caffold/update`) or menu opening checks again once six hours have passed. After an ordinary failure the interval is five minutes. A manual check in About (`POST /api/caffold/update/check`) or the menu bypasses those intervals.
+
+A GitHub rate limit delays both automatic and manual checks, including after a restart. Each client waits for `Retry-After` and, when the quota is exhausted, the `X-RateLimit-Reset` time. Without a usable deadline, the wait starts at one minute and doubles on consecutive limits up to one hour. The server stores the limit in `<data-dir>/release-limit.json` and the menu bar uses its own preferences. The next check after the wait uses GitHub again.
+
 ### On macOS
 
 `caffold update --app <bundle> --data-dir <dir> --port <port>` replaces the installed app with the newest version Homebrew offers. The menu-bar app runs it from **Update to Caffold X…** with `--from-menu-bar`.
@@ -288,7 +294,7 @@ The outcome is one of `upToDate`, `homebrewFailed`, `succeeded`, `rolledBack`, `
 
 Only the newest attempt normally keeps an archive. If the current archive fails verification, all earlier recovery copies stay in place. Once it passes, the worker discards eligible apps and ZIPs from older completed attempts directly, without another archive or signature check. It logs the path and cause for any copy it cannot safely remove and continues with the others. Check `log.txt` before retrying. Outstanding recovery files can extend the history beyond ten attempts. Review interrupted attempts and failed restores individually. See the [local recovery guide](../development/macos-local-app.md#install-artifacts-and-rollback) for inspection, conversion and restoration.
 
-The menu-bar app learns of a newer release itself, from the latest stable `caffold/caffold` GitHub Release, at launch and when its menu opens six hours after the last check. It refuses to update while connected to an externally managed server and offers the release page for a copy Homebrew did not install. It shows the result of an attempt it started once, in an alert from whichever app is running when the attempt ends.
+The menu-bar app checks for releases independently of the server. It refuses to update while connected to an externally managed server and offers the release page for a copy Homebrew did not install. It shows the result of an attempt it started once, in an alert from whichever app is running when the attempt ends.
 
 ### On Linux
 
@@ -303,7 +309,5 @@ The install script keeps each version in its own directory, points the `caffold`
 5. When the new version does not start, the worker points the link back, restarts the service, and waits for the previous version the same way.
 
 The outcome is one of `upToDate`, `downloadFailed`, `succeeded`, `rolledBack`, `restoreFailed`, or `interrupted`.
-
-The server asks GitHub for the newest release when it starts, when a browser asks `GET /api/caffold/update` six hours after the last answer, and at once when About's **Check for Updates** sends `POST /api/caffold/update/check`.
 
 Caffold never installs an update without someone starting it.
