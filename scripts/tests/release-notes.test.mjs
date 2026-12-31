@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { parseEnv } from "node:util";
 
@@ -19,9 +19,9 @@ const rendered = article.replace(
   `https://raw.githubusercontent.com/caffold/caffold/v0.36.0/${image}`,
 ) + `\n\n${footer}\n`;
 
-const unused = step("macos-release.yml", "Require an unused release version");
-const finalize = step("macos-release.yml", "Finalize the reviewed release notes");
-const commit = step("macos-release.yml", "Commit the release version locally");
+const unused = step("release.yml", "Require an unused release version");
+const finalize = step("release.yml", "Finalize the reviewed release notes");
+const commit = step("release.yml", "Commit the release version locally");
 const publish = step("release.yml", "Publish or verify the immutable GitHub Release");
 
 const bump = "node scripts/bump-release-version.mjs minor";
@@ -188,7 +188,7 @@ test("resume builds the original version commit after main advances, with or wit
   env.RELEASE_ACTION = "resume";
   env.REQUESTED_SHA = git("rev-parse", "HEAD");
   env.GITHUB_SHA = env.REQUESTED_SHA;
-  const prepare = step("macos-release.yml", "Prepare the local release branch");
+  const prepare = step("release.yml", "Prepare the local release branch");
 
   run(prepare);
   assert.equal(git("rev-parse", "HEAD"), release);
@@ -338,6 +338,149 @@ test("after publication, edited text never blocks asset recovery or causes a sec
   run(publish, /FAILED/);
 });
 
+// The preparation runner alone has the unpublished commit. Every other runner
+// starts at the dispatch SHA with a file-only origin and the run's bundle.
+const bundle = step("release.yml", "Bundle the unpublished release commit");
+const selection = readFileSync(join(root, ".github/actions/select-release-source/action.yml"), "utf8");
+const selectSource = selection.split("      run: |\n")[1].replace(/^        /gm, "");
+const pushStable = step("release.yml", "Push the verified release commit");
+const pushCandidate = step("release.yml", "Push the verified release candidate tag");
+
+function prepareBundle(t, candidate = false) {
+  const f = fixture(t);
+  const { git, env, run } = f;
+  git("branch", "-M", "main");
+  git("clone", "--bare", "--no-local", ".", "../origin.git");
+  git("remote", "set-url", "origin", "../origin.git");
+  env.GITHUB_REF = "refs/heads/main";
+  env.GITHUB_SHA = env.REQUESTED_SHA = git("rev-parse", "HEAD");
+
+  if (candidate) {
+    env.RELEASE_ACTION = "rc-minor";
+    env.RELEASE_VERSION += "-rc.1";
+    run(`${bump} --rc`);
+  } else {
+    run(bump);
+    run(finalize);
+  }
+  run(commit);
+  env.RELEASE_SHA = git("rev-parse", "HEAD");
+  run(bundle);
+
+  function runner(name) {
+    git("clone", "--no-local", "../origin.git", `../${name}`);
+    const cwd = f.path(`../${name}`);
+    const localGit = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
+    assert.equal(localGit("rev-parse", "HEAD"), env.GITHUB_SHA);
+    assert.equal(localGit("rev-list", "--all"), env.GITHUB_SHA);
+    return {
+      git: localGit,
+      run: (script, failure) => run(`cd "../${name}"\n${script}`, failure),
+    };
+  }
+  return { ...f, runner };
+}
+
+test("all four runners select one unpublished commit, then publication pushes it unchanged", (t) => {
+  const { env, runner, git } = prepareBundle(t);
+  assert.ok(selection.includes("name: release-source-${{ inputs.release_sha }}"));
+  assert.ok(selection.includes("digest-mismatch: error"));
+  for (const name of ["mac-checks", "mac-package", "linux-x86_64", "linux-aarch64"]) {
+    const worker = runner(name);
+    worker.run(selectSource);
+    assert.equal(worker.git("rev-parse", "HEAD"), env.RELEASE_SHA);
+    assert.equal(worker.git("branch", "--show-current"), "main");
+    assert.equal(worker.git("status", "--porcelain"), "");
+  }
+  assert.equal(git("ls-remote", "origin", "refs/heads/main"), `${env.GITHUB_SHA}\trefs/heads/main`);
+  const publish = runner("publish");
+  publish.run(selectSource);
+  publish.run(pushStable);
+  assert.equal(git("ls-remote", "origin", "refs/heads/main"), `${env.RELEASE_SHA}\trefs/heads/main`);
+  assert.equal(git("ls-remote", "--tags", "origin"), "");
+});
+
+test("all three archive checksums must pass before the version push", (t) => {
+  const { env, run, write } = fixture(t);
+  const verify = step("release.yml", "Verify the three release archives");
+  const archives = [
+    "target/caffold-server/mac.zip",
+    ...["x86_64", "aarch64"].map((arch) => `target/caffold-linux/Caffold-${env.RELEASE_VERSION}-linux-${arch}.tar.gz`),
+  ];
+  for (const file of archives) {
+    write(file, "verified");
+    run(`cd "${dirname(file)}" && shasum -a 256 "${basename(file)}" > "${basename(file)}.sha256"`);
+  }
+  run(verify);
+  for (const file of archives) {
+    write(file, "changed");
+    run(verify, /FAILED/);
+    write(file, "verified");
+  }
+});
+
+test("candidate publication pushes only the verified tag", (t) => {
+  const { env, runner, git } = prepareBundle(t, true);
+  const publish = runner("publish");
+  publish.run(selectSource);
+  publish.run(pushCandidate);
+  assert.equal(git("ls-remote", "origin", "refs/heads/main"), `${env.GITHUB_SHA}\trefs/heads/main`);
+  assert.equal(git("ls-remote", "--tags", "origin"), `${env.RELEASE_SHA}\trefs/tags/v${env.RELEASE_VERSION}`);
+});
+
+test("a missing SHA, substituted bundle or extra commit cannot select a release", (t) => {
+  const { env, runner, snapshot, run, write } = prepareBundle(t);
+  const worker = runner("verify");
+  const expected = env.RELEASE_SHA;
+  env.RELEASE_SHA = "";
+  worker.run(selectSource, /Expected the main dispatch/);
+  env.RELEASE_SHA = env.GITHUB_SHA;
+  worker.run(selectSource, /does not contain/);
+  write("extra", "unexpected");
+  snapshot();
+  run(bundle);
+  worker.run(selectSource, /directly on the dispatch/);
+  env.RELEASE_SHA = expected;
+  write("../release.bundle", "damaged");
+  worker.run(selectSource, /bundle/i);
+  assert.equal(worker.git("rev-parse", "HEAD"), env.GITHUB_SHA);
+});
+
+test("a dirty checkout or advancing main blocks the release push", (t) => {
+  const { env, runner, write, git } = prepareBundle(t);
+  const dirty = runner("dirty");
+  dirty.run(selectSource);
+  write("../dirty/unexpected", "changes");
+  dirty.run(pushStable, /changed during verification/);
+
+  const publish = runner("publish");
+  publish.run(selectSource);
+  const other = runner("other");
+  other.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "Another change");
+  other.git("push", "origin", "main");
+  publish.run(pushStable, /main changed after verification/);
+  assert.equal(git("ls-remote", "origin", "refs/heads/main"), `${other.git("rev-parse", "HEAD")}\trefs/heads/main`);
+  assert.notEqual(other.git("rev-parse", "HEAD"), env.RELEASE_SHA);
+});
+
+test("dry-run and resume select existing commits without a bundle", (t) => {
+  const { env, git, run, snapshot, write } = fixture(t);
+  git("branch", "-M", "main");
+  env.GITHUB_REF = "refs/heads/main";
+  env.RELEASE_ACTION = "dry-run";
+  env.GITHUB_SHA = env.RELEASE_SHA;
+  run(selectSource);
+  const release = env.RELEASE_SHA;
+  write("later", "new main");
+  snapshot();
+  env.GITHUB_SHA = env.RELEASE_SHA;
+  env.RELEASE_SHA = release;
+  run(selectSource, /requires the current main commit/);
+  env.RELEASE_ACTION = "resume";
+  run(selectSource);
+  assert.equal(git("rev-parse", "HEAD"), release);
+});
+
 function step(workflow, name) {
   const source = readFileSync(join(root, ".github/workflows", workflow), "utf8");
   const block = source.split(`      - name: ${name}\n`)[1]?.split("\n      - name: ")[0];
@@ -349,6 +492,7 @@ function step(workflow, name) {
 const mockGitHub = `
 gh() {
   case "$1 $2" in
+    "auth setup-git") return 0 ;;
     "api --paginate")
       if [[ "$FAIL_API" == yes ]]; then echo "API unavailable" >&2; return 1; fi
       if [[ "$4" == --jq ]]; then

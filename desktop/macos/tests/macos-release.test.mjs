@@ -147,11 +147,12 @@ test("Homebrew cask installs the app and bundled CLI without a user quarantine f
   }
 });
 
-test("release checks the source before versioning and packaging on macOS", () => {
+test("Release prepares a single commit after shared checks and publishes after both platforms pass", () => {
   const source = readFileSync(releaseWorkflow, "utf8");
   const readWorkflow = (name) => readFileSync(
     resolve(repoRoot, ".github/workflows", name), "utf8",
   );
+  const prepare = workflowJob(source, "prepare");
   const macosCall = workflowJob(source, "macos");
   const releaseJob = workflowJob(source, "publish_release");
   const homebrewJob = workflowJob(source, "publish_homebrew");
@@ -169,8 +170,9 @@ test("release checks the source before versioning and packaging on macOS", () =>
     [...actions.matchAll(/- (.+)/g)].map(([, action]) => action),
     ["dry-run", "release-patch", "release-minor", "release-major", "rc-patch", "rc-minor", "rc-major", "resume"],
   );
-  assert.doesNotMatch(source + common + macos, /git bundle|candidate-artifact|release-sha:|restore-release-candidate/);
-  assert.doesNotMatch(source, /^  (prepare|commit_release):/m);
+  assert.match(source, /^permissions:\n  contents: read$/m);
+  assert.equal(source.match(/contents: write/g)?.length, 1);
+  assert.doesNotMatch(prepare + macosCall + macos, /contents: write|git push|gh release create|HOMEBREW_TAP_TOKEN|CLOUDFLARE/);
 
   // CI and release call the same source checks without release-specific inputs.
   for (const [name, filename] of Object.entries(sharedWorkflows)) {
@@ -190,14 +192,13 @@ test("release checks the source before versioning and packaging on macOS", () =>
     );
     assert.match(check, /runs-on: ubuntu-26\.04/);
     assert.match(check, /ref: \$\{\{ github\.sha \}\}/);
-    assert.match(macosCall, new RegExp(`^      - ${name}$`, "m"));
+    assert.match(prepare, new RegExp(`^      - ${name}$`, "m"));
   }
   assert.doesNotMatch(common, /contents: write|HOMEBREW_TAP_TOKEN|git push|gh release create/);
   assert.match(macosCall, /uses: \.\/\.github\/workflows\/macos-release\.yml/);
   assert.match(macosCall, /action: \$\{\{ inputs\.action \}\}/);
-  assert.match(macosCall, /contents: write/);
-  assert.doesNotMatch(macosCall, /if:|HOMEBREW_TAP_TOKEN|CLOUDFLARE/);
-  assert.match(macosCall, /startsWith\(inputs\.action, 'release-'\) \|\| inputs\.action == 'resume'\) && secrets\.WEBSITE_READ_TOKEN/);
+  assert.ok(macosCall.includes("release_sha: ${{ needs.prepare.outputs.release_sha }}"));
+  assert.doesNotMatch(macosCall + macos, /secrets:|WEBSITE_READ_TOKEN/);
 
   const browser = workflowJob(readWorkflow("browser-tests.yml"), "browser");
   assert.match(browser, /fail-fast: false/);
@@ -215,7 +216,6 @@ test("release checks the source before versioning and packaging on macOS", () =>
   );
   assert.match(browser, /if: failure\(\)/);
 
-  // Versioning, release commit verification, and source push share one worktree.
   // Direct dispatch explains its purpose and offers only verification and packaging.
   assert.match(macos, /^  workflow_call:$/m);
   const dispatch = macos.match(/^  workflow_dispatch:\n([\s\S]*?)(?=^permissions:)/m)?.[1];
@@ -228,60 +228,79 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(macos, /runs-on: macos-26/);
   assert.match(macos, /ref: \$\{\{ github\.sha \}\}/);
   assert.match(macos, /persist-credentials: false/);
-  assert.match(macos, /git checkout -B main "\$\{REQUESTED_SHA\}"/);
-  assert.match(macos, /main changed after this workflow was dispatched/);
-  assert.match(macos, /release\.mjs resume-sha/);
-  assert.equal(macos.match(/git commit -m "Release v/g)?.length, 1);
+  assert.match(macos, /^permissions:\n  contents: read$/m);
+  assert.match(macos, /timeout-minutes: 45/);
+  assert.match(macos, /fail-fast: false\n      matrix:\n        task: \[checks, package\]/);
+  assert.ok(macos.includes("key: ${{ matrix.task }}"));
+  assert.ok(macos.includes("uses: ./.github/actions/select-release-source"));
+  assert.ok(macos.includes("release_sha: ${{ env.RELEASE_SHA }}"));
+  assert.match(macos, /Check the release notes preview\n        if: matrix\.task == 'checks' && inputs\.action == 'dry-run'/);
+  assert.match(prepare, /git checkout -B main "\$\{REQUESTED_SHA\}"/);
+  assert.match(prepare, /main changed after this workflow was dispatched/);
+  assert.match(prepare, /release\.mjs resume-sha/);
+  assert.equal((source + macos).match(/git commit -m "Release v/g)?.length, 1);
 
   const stableOrCandidate = "startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')";
-  for (const [name, condition] of [
-    ["Check the release notes preview", "inputs.action == 'dry-run'"],
-    ["Bump the release version locally", stableOrCandidate],
-    ["Require an unused release version", stableOrCandidate],
-    ["Finalize the reviewed release notes", "startsWith(inputs.action, 'release-')"],
-    ["Prepare the website", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
-    ["Commit the release version locally", stableOrCandidate],
-    ["Push the verified release commit", "startsWith(inputs.action, 'release-')"],
-    ["Push the verified release candidate tag", "startsWith(inputs.action, 'rc-')"],
+  for (const [job, name, condition] of [
+    [prepare, "Bump the release version locally", stableOrCandidate],
+    [prepare, "Finalize the reviewed release notes", "startsWith(inputs.action, 'release-')"],
+    [prepare, "Prepare the website", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
+    [prepare, "Commit the release version locally", stableOrCandidate],
+    [prepare, "Bundle the unpublished release commit", stableOrCandidate],
+    [prepare, "Share the release commit with this run", stableOrCandidate],
+    [releaseJob, "Require an unused release version", stableOrCandidate],
+    [releaseJob, "Push the verified release commit", "startsWith(inputs.action, 'release-')"],
+    [releaseJob, "Push the verified release candidate tag", "startsWith(inputs.action, 'rc-')"],
   ]) {
-    assert.ok(macos.includes(`- name: ${name}\n        if: ${condition}\n`), `${name} runs for ${condition}`);
+    assert.ok(job.includes(`- name: ${name}\n        if: ${condition}\n`), name);
   }
-  assert.match(macos, /if \[\[ "\$\{RELEASE_ACTION\}" == rc-\* \]\]; then\n\s+args\+=\(--rc\)/);
+  assert.match(prepare, /if \[\[ "\$\{RELEASE_ACTION\}" == rc-\* \]\]; then\n\s+args\+=\(--rc\)/);
 
-  const ordered = [
-    "npm ci --omit=dev",
+  const inOrder = (job, commands) => {
+    const positions = commands.map((command) => job.indexOf(command));
+    assert.ok(positions.every((pos, i) => pos >= 0 && (i === 0 || pos > positions[i - 1])), positions.join(","));
+  };
+  inOrder(prepare, [
     "node scripts/bump-release-version.mjs", "node scripts/prepare-release-notes.mjs finalize",
     'git add -- "${files[@]}"', "git diff --cached --no-renames --name-only",
     "git diff --cached --check", "node --test docs/tests/*.test.mjs",
     'git commit -m "Release v${RELEASE_VERSION}"',
     "desktop/macos/package-app metadata", "uses: ./target/prepare-website",
-    "desktop/macos/test-contracts", "desktop/macos/test-runtime",
-    "cargo test --locked", "cargo clippy --locked --all-targets -- -D warnings",
-    "desktop/macos/release --dry-run", "Upload the verified macOS artifact",
-    "gh auth setup-git", "main changed after verification", 'git push origin "${RELEASE_SHA}:refs/heads/main"',
-    'git push origin "${RELEASE_SHA}:refs/tags/${tag}"',
-  ].map((command) => macos.indexOf(command));
-  assert.ok(ordered.every((index, i) => index >= 0 && (i === 0 || index > ordered[i - 1])));
+    "git bundle create", "git bundle verify", "name: release-source-${{ steps.source.outputs.release_sha }}",
+  ]);
+  inOrder(macos, [
+    "select-release-source", "npm ci --omit=dev", "Restore Cargo cache", "desktop/macos/release --dry-run",
+    "Check the verified source", "Upload the verified macOS artifact",
+  ]);
+  for (const [task, commands] of Object.entries({
+    checks: ["desktop/macos/test-contracts", "desktop/macos/test-runtime", "desktop/macos/test-system-status",
+      "desktop/macos/test-updater", "cargo fmt --check", "cargo test --locked", "cargo clippy --locked --all-targets -- -D warnings"],
+    package: ["desktop/macos/release --dry-run", "actions/upload-artifact@v7"],
+  })) {
+    for (const command of commands) {
+      const step = macos.split("      - name: ").find((block) => block.includes(command));
+      assert.ok(step?.includes(`if: matrix.task == '${task}'\n`), command);
+    }
+  }
+  assert.doesNotMatch(macos, /test:e2e|playwright install|brew install/);
 
-  // A release candidate publishes its tag alone; main keeps the stable version.
-  const candidateTagPush = workflowStep(macos, "Push the verified release candidate tag");
+  inOrder(releaseJob, [
+    "select-release-source", "Download the verified artifact", "Download the verified Linux artifacts",
+    "Verify the three release archives", "Require an unused release version",
+    "gh auth setup-git", "main changed after verification", 'git push origin "${RELEASE_SHA}:refs/heads/main"',
+    'git push origin "${RELEASE_SHA}:refs/tags/${tag}"', "gh release create",
+  ]);
+  const candidateTagPush = workflowStep(releaseJob, "Push the verified release candidate tag");
   assert.match(candidateTagPush, /Release source changed during verification/);
   assert.match(candidateTagPush, /git ls-remote origin "refs\/tags\/\$\{tag\}"/);
   assert.doesNotMatch(candidateTagPush, /refs\/heads\/main|main changed/);
-
-  assert.match(macos, /Release source changed during verification/);
-  assert.match(macos, /git ls-remote origin refs\/heads\/main/);
-  for (const suite of ["test-system-status", "test-updater"]) {
-    assert.match(macos, new RegExp(`desktop/macos/${suite}`));
-  }
-  assert.doesNotMatch(macos, /test:e2e|playwright install|HOMEBREW_TAP_TOKEN|gh release create|brew install/);
-
-  // Default success gating carries any source/package/upload/push failure
-  // through macOS to both publication jobs, without a skipped push job.
-  assert.match(releaseJob, /^    needs:\n      - macos\n      - linux\n/m);
+  assert.match(releaseJob, /git ls-remote origin refs\/heads\/main/);
+  assert.equal(releaseJob.match(/digest-mismatch: error/g)?.length, 2);
+  assert.ok(macos.includes("name: caffold-macos-arm64-${{ env.RELEASE_SHA }}"));
+  assert.ok(releaseJob.includes("name: caffold-macos-arm64-${{ needs.prepare.outputs.release_sha }}"));
   assert.match(releaseJob, /^    if: inputs\.action != 'dry-run'$/m);
   assert.match(releaseJob, /^\s+contents: write$/m);
-  assert.match(releaseJob, /RELEASE_SHA: \$\{\{ needs\.macos\.outputs\.release_sha \}\}/);
+  assert.match(releaseJob, /RELEASE_SHA: \$\{\{ needs\.prepare\.outputs\.release_sha \}\}/);
   assert.match(releaseJob, /actions\/download-artifact@v\d+/);
   assert.match(releaseJob, /published-caffold-macos-arm64-v/);
   assert.match(releaseJob, /gh release create/);
@@ -298,7 +317,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.doesNotMatch(releaseJob, /rev-list --count/);
   assert.doesNotMatch(releaseJob, /cmp --/);
   assert.doesNotMatch(releaseJob, /HOMEBREW_TAP_TOKEN/);
-  assert.doesNotMatch(releaseJob, /brew install|git push/);
+  assert.doesNotMatch(releaseJob, /brew install/);
 
   assert.match(
     homebrewJob,
@@ -306,7 +325,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   );
   assert.match(homebrewJob, /^\s+environment: release$/m);
   assert.match(homebrewJob, /^\s+contents: read$/m);
-  assert.ok(homebrewJob.includes("ref: ${{ needs.macos.outputs.release_sha }}"));
+  assert.ok(homebrewJob.includes("ref: ${{ needs.prepare.outputs.release_sha }}"));
   assert.doesNotMatch(homebrewJob, /contents: write/);
   assert.match(homebrewJob, /published-caffold-macos-arm64-v/);
   assert.match(homebrewJob, /repository: panarch\/homebrew-tap/);
@@ -347,10 +366,10 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.doesNotMatch(homebrewJob, /gh release create/);
 
   assert.ok(siteCall.includes("uses: ./.github/workflows/website-release.yml"));
-  assert.ok(siteCall.includes("release_sha: ${{ needs.macos.outputs.release_sha }}"));
-  assert.ok(siteCall.includes("website_artifact: ${{ needs.macos.outputs.website_artifact }}"));
+  assert.ok(siteCall.includes("release_sha: ${{ needs.prepare.outputs.release_sha }}"));
+  assert.ok(siteCall.includes("website_artifact: ${{ needs.prepare.outputs.website_artifact }}"));
   assert.doesNotMatch(siteCall, /secrets:|environment:|steps:/);
-  assert.ok(workflowStep(macos, "Prepare the website").includes("version: ${{ steps.metadata.outputs.version }}"));
+  assert.ok(workflowStep(prepare, "Prepare the website").includes("version: ${{ steps.metadata.outputs.version }}"));
   assert.doesNotMatch(source + macos, /refs\/heads\/site/);
 });
 
@@ -502,14 +521,15 @@ test("failed or skipped checks block the release chain in every mode", () => {
       : [job.match(/^    needs: (\w+)$/m)?.[1]];
   };
 
-  const chain = ["macos", "linux", "publish_release", "publish_homebrew", "publish_site"];
+  const chain = ["prepare", "macos", "linux", "publish_release", "publish_homebrew", "publish_site"];
   const requiredChecks = ["localization", ...Object.keys(sharedWorkflows)];
   assert.match(workflowJob(source, "localization"), /uses: \.\/\.github\/workflows\/localization-layout\.yml/);
-  assert.deepEqual(dependencies("macos"), requiredChecks);
-  assert.deepEqual(dependencies("linux"), ["macos"]);
-  assert.deepEqual(dependencies("publish_release"), ["macos", "linux"]);
-  assert.deepEqual(dependencies("publish_homebrew"), ["macos", "publish_release"]);
-  assert.deepEqual(dependencies("publish_site"), ["macos", "publish_homebrew"]);
+  assert.deepEqual(dependencies("prepare"), requiredChecks);
+  assert.deepEqual(dependencies("macos"), ["prepare"]);
+  assert.deepEqual(dependencies("linux"), ["prepare"]);
+  assert.deepEqual(dependencies("publish_release"), ["prepare", "macos", "linux"]);
+  assert.deepEqual(dependencies("publish_homebrew"), ["prepare", "publish_release"]);
+  assert.deepEqual(dependencies("publish_site"), ["prepare", "publish_homebrew"]);
 
   // These jobs intentionally use Actions' default success() condition. A
   // status-function override would invalidate this failure-propagation model.
@@ -518,6 +538,7 @@ test("failed or skipped checks block the release chain in every mode", () => {
     (action) => action.startsWith("release-") || action === "resume",
   ];
   const conditions = {
+    prepare: [undefined, () => true],
     macos: [undefined, () => true],
     linux: [undefined, () => true],
     publish_release: ["inputs.action != 'dry-run'", (action) => action !== "dry-run"],
@@ -544,16 +565,22 @@ test("failed or skipped checks block the release chain in every mode", () => {
     "dry-run", "resume", "release-patch", "release-minor", "release-major", "rc-patch", "rc-minor", "rc-major",
   ]) {
     const success = runChain(action);
+    assert.equal(success.prepare, "success");
     assert.equal(success.macos, "success");
     assert.equal(success.linux, "success");
     assert.equal(success.publish_release, action === "dry-run" ? "skipped" : "success");
     assert.equal(success.publish_homebrew, action.startsWith("rc-") ? "skipped" : success.publish_release);
     assert.equal(success.publish_site, success.publish_homebrew);
-    for (const name of [...requiredChecks, "macos", "linux", "publish_release", "publish_homebrew"]) {
+    for (const name of [...requiredChecks, ...chain.slice(0, -1)]) {
       for (const result of ["failure", "cancelled", "skipped"]) {
         const failed = runChain(action, { [name]: result });
-        if (requiredChecks.includes(name)) assert.equal(failed.macos, "skipped");
-        if ([...requiredChecks, "macos"].includes(name)) assert.equal(failed.linux, "skipped");
+        if (requiredChecks.includes(name)) assert.equal(failed.prepare, "skipped");
+        if ([...requiredChecks, "prepare"].includes(name)) {
+          assert.equal(failed.macos, "skipped");
+          assert.equal(failed.linux, "skipped");
+        }
+        if (name === "macos") assert.equal(failed.linux, "success");
+        if (name === "linux") assert.equal(failed.macos, "success");
         if (!["publish_release", "publish_homebrew"].includes(name)) {
           assert.equal(failed.publish_release, "skipped");
         }

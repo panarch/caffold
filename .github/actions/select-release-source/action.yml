@@ -1,0 +1,63 @@
+name: Select release source
+description: Check out the exact commit chosen by Release, including an unpublished version commit.
+inputs:
+  action:
+    description: Release action
+    required: true
+  release_sha:
+    description: Commit selected during preparation
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download the unpublished release commit
+      if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+      uses: actions/download-artifact@v8
+      with:
+        name: release-source-${{ inputs.release_sha }}
+        path: ${{ runner.temp }}
+        digest-mismatch: error
+
+    # The action itself comes from the dispatch commit, even on resume.
+    - name: Verify the source and select it on a local main branch
+      shell: bash
+      env:
+        RELEASE_ACTION: ${{ inputs.action }}
+        RELEASE_SHA: ${{ inputs.release_sha }}
+      run: |
+        if [[ "${GITHUB_REF}" != refs/heads/main || "$(git rev-parse HEAD)" != "${GITHUB_SHA}" ||
+              ! "${RELEASE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "Expected the main dispatch checkout and a release commit." >&2
+          exit 1
+        fi
+        case "${RELEASE_ACTION}" in
+          release-*|rc-*)
+            bundle="${RUNNER_TEMP}/release.bundle"
+            git bundle verify "${bundle}"
+            if [[ "$(git bundle list-heads "${bundle}")" != "${RELEASE_SHA} HEAD" ]]; then
+              echo "The bundle does not contain the selected release commit." >&2
+              exit 1
+            fi
+            git fetch --no-tags "${bundle}" HEAD
+            if [[ "$(git rev-parse FETCH_HEAD)" != "${RELEASE_SHA}" ||
+                  "$(git show -s --format=%P "${RELEASE_SHA}")" != "${GITHUB_SHA}" ]]; then
+              echo "Expected one release commit directly on the dispatch commit." >&2
+              exit 1
+            fi
+            ;;
+          resume)
+            git merge-base --is-ancestor "${RELEASE_SHA}" "${GITHUB_SHA}"
+            ;;
+          dry-run)
+            if [[ "${RELEASE_SHA}" != "${GITHUB_SHA}" ||
+                  "$(git ls-remote origin refs/heads/main | cut -f1)" != "${GITHUB_SHA}" ]]; then
+              echo "A dry run requires the current main commit." >&2
+              exit 1
+            fi
+            ;;
+          *) exit 1 ;;
+        esac
+        git checkout -B main "${RELEASE_SHA}"
+        test "$(git rev-parse HEAD)" = "${RELEASE_SHA}"
+        changes="$(git status --porcelain)"
+        test -z "${changes}"
