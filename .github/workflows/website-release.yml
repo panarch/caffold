@@ -13,6 +13,9 @@ on:
       website_artifact:
         type: string
         required: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
   workflow_dispatch:
 
 permissions:
