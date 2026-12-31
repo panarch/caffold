@@ -667,7 +667,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     const loadingPhrase = await loading.elementHandle();
     await refreshAnswer(3);
     expect(await loading.evaluate((element, original) => element === original, loadingPhrase)).toBe(true);
-    expect(await loading.evaluate((element) => element.getAnimations().some((animation) => animation.playState === "running"))).toBe(true);
+    expect(await loading.evaluate((element) => element.shadowRoot.getAnimations().some((animation) => animation.playState === "running"))).toBe(true);
     expect(await historyLayout()).toEqual(readyLayout);
     const hintLabels = await page.locator("caffold-app-shell").evaluate(
       (shell) => shell.actionHintScope().targets.map((target) => target.label),
@@ -686,7 +686,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     expect(cursors).toEqual(["older-1"]);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect.poll(() => loading.evaluate((element) => element.getAnimations().length)).toBe(0);
+    await expect.poll(() => loading.evaluate((element) => element.shadowRoot.getAnimations().length)).toBe(0);
     await expect(loading).toBeVisible();
     expect(await historyLayout()).toEqual(readyLayout);
     await page.emulateMedia({ reducedMotion: "no-preference" });

@@ -19,7 +19,11 @@ class CaffoldLoadingText extends CaffoldElement {
   }
 
   override render() {
-    return html`<slot></slot>`;
+    return html`
+      <div class="phrase">
+        <div class="highlight"><slot></slot></div>
+      </div>
+    `;
   }
 }
 

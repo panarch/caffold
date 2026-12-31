@@ -4183,18 +4183,20 @@ slot turns its ring or icon in place through `busy-spin.css`. A place where
 content is about to appear shows `caffold-loading-text` from
 `frontend/components/loading-text.ts`: a short muted phrase crossed by a moving
 highlight and announced as a status. It draws the text its owner gives it
-through a `<slot>`. The conversation's working line draws what the turn is
-doing with it, after the turn's duration, which changes every second and stays
-plain text. The phrase stays invisible for 180 ms and then fades in, so a load
-that finishes sooner never shows it; an owner may set another wait through
-`--loading-text-delay`, as the File Viewer does over a file it keeps. Reduced
-motion keeps the delay and drops the highlight and the fade. Its one attribute,
-`immediate`, removes only the delay and the fade, for owners whose phrase has
-to show at once: File Tree loading rows, which their owners add after 180 ms so
-a quick load shifts nothing below them, the File Viewer after it has kept a
-notice or an error for 180 ms, and the working line, which appears with the
-turn. Button labels such as Sending or Refreshing change their text and use
-neither presentation.
+through a `<slot>`, and a phrase kept on one line ends in an ellipsis where it
+is cut. Only transforms move the highlight, so the browser's compositor carries
+it through a long turn without repainting the phrase. The conversation's
+working line draws what the turn is doing with it, after the turn's duration,
+which changes every second and stays plain text. The phrase stays invisible for
+180 ms and then fades in, so a load that finishes sooner never shows it; an
+owner may set another wait through `--loading-text-delay`, as the File Viewer
+does over a file it keeps. Reduced motion keeps the delay and drops the
+highlight and the fade. Its one attribute, `immediate`, removes only the delay
+and the fade, for owners whose phrase has to show at once: File Tree loading
+rows, which their owners add after 180 ms so a quick load shifts nothing below
+them, the File Viewer after it has kept a notice or an error for 180 ms, and
+the working line, which appears with the turn. Button labels such as Sending or
+Refreshing change their text and use neither presentation.
 
 The component has no appearance options. Its owner decides when to insert and
 remove it, its text, and its place: the first row's position in list and tree

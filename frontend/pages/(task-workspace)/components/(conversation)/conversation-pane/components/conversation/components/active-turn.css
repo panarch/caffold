@@ -17,8 +17,6 @@
 /* As wide as its words, so the highlight crosses them, not the empty row. */
 .task-turn-active-state {
   justify-self: start;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

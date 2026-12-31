@@ -181,12 +181,13 @@ test("fits the state phrase to its words and ends a long one in an ellipsis", { 
     words.selectNodeContents(phrase);
     const box = phrase.getBoundingClientRect();
     const row = phrase.getRootNode().host.getBoundingClientRect();
+    const line = phrase.shadowRoot.querySelector("slot");
     return {
       // The highlight spans the phrase's box, so the box is its words.
       wordsWidth: Math.abs(box.width - words.getBoundingClientRect().width) <= 1,
-      clipped: phrase.scrollWidth > phrase.clientWidth,
+      clipped: line.scrollWidth > line.clientWidth,
       insideRow: box.right <= row.right + 0.5,
-      textOverflow: getComputedStyle(phrase).textOverflow,
+      textOverflow: getComputedStyle(line).textOverflow,
     };
   });
   expect(await fit()).toEqual({
@@ -490,10 +491,11 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   await expectActiveTurnIdentity(page, true);
   await expectActiveTurnAttachment(page);
 
-  await expect(state).toHaveCSS("animation-name", "caffold-loading-text-sweep");
+  const highlight = state.locator(".highlight");
+  await expect(highlight).toHaveCSS("animation-name", "caffold-loading-text-sweep");
   await expect(duration).toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(state).toHaveCSS("animation-name", "none");
+  await expect(highlight).toHaveCSS("animation-name", "none");
   await expectActiveTurnIdentity(page, true);
   await expectActiveTurnAttachment(page);
   await forgetActiveTurnAttachment(page);
