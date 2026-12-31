@@ -295,7 +295,9 @@ test("Goose permissions show readable choices before the first turn and submit t
     confirmation = dialog.message();
     await dialog.dismiss();
   });
-  await auto.click();
+  // A mouse click can focus the option itself. A scripted click does not, so
+  // this focus is the one the menu returns after the cancellation.
+  await auto.evaluate((option) => option.click());
   await expect(auto).toBeFocused();
   expect(confirmation).toContain("Goose가 묻지 않고 도구 호출을 승인합니다.");
   const mode = form.locator('input[name="permissionMode"]');
