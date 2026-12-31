@@ -76,6 +76,12 @@
   min-width: 0;
 }
 
+/* WebKit can leave the next sibling's margin stale when the first row
+   arrives in this shadow root. Keep the gap on the history itself. */
+.task-conversation-history:has(.task-conversation > li) {
+  margin-block-end: var(--task-conversation-entry-gap);
+}
+
 .task-conversation-notices {
   display: contents;
 }
@@ -298,10 +304,6 @@
 
 .task-turn-active {
   width: min(100%, 850px);
-}
-
-.task-conversation-history:has(.task-conversation > li) + .task-turn-active {
-  margin-block-start: var(--task-conversation-entry-gap);
 }
 
 .task-turn-active[inert] {
