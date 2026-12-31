@@ -6,7 +6,7 @@ use super::{
 };
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SettingsChange {
     Model(ModelId),
@@ -15,16 +15,16 @@ pub(crate) enum SettingsChange {
     PermissionMode(PermissionMode),
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct ModelId(#[serde(deserialize_with = "choice")] String);
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct ReasoningEffort(#[serde(deserialize_with = "choice")] String);
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct Speed(#[serde(deserialize_with = "choice")] String);
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct PermissionMode(#[serde(deserialize_with = "choice")] String);
 
 /// The dependent defaults belong only to a change of model. An absent
@@ -104,7 +104,7 @@ impl Driver {
     }
 }
 
-// The route checks the availability of Caffold's reviewer. The agent owns the rest.
+// The Task runtime checks the availability of Caffold's reviewer. The agent owns the rest.
 fn allows(modes: &PermissionModes, mode: &str) -> bool {
     mode == REVIEWED_PERMISSION_MODE
         || modes

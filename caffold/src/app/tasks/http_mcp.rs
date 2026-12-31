@@ -388,9 +388,10 @@ mod tests {
                 MockCodexResponse, NORMAL_SERVICE_TIER_ID, SocketAppServer,
                 inspect_codex_installation,
             },
-            grok::GrokClient,
+            grok::{GrokClient, MockLeader},
         },
         app::tasks::{
+            TaskState,
             events::TaskEvents,
             push::PushService,
             routes::router,
@@ -2383,6 +2384,21 @@ mod tests {
             send_bot["inputSchema"]["properties"]["muteCompletionPush"]["type"],
             "boolean"
         );
+        for (name, key) in [
+            ("update_task_agent_settings", "taskId"),
+            ("update_bot_agent_settings", "botId"),
+        ] {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            let schema = &tool["inputSchema"];
+            assert_eq!(schema["required"], json!([key]));
+            assert_eq!(schema["additionalProperties"], false);
+            assert_eq!(schema["minProperties"], 2);
+            assert_eq!(schema["maxProperties"], 2);
+            assert_eq!(schema["properties"].as_object().unwrap().len(), 5);
+            for property in [key, "model", "effort", "speed", "permissionMode"] {
+                assert_eq!(schema["properties"][property]["type"], "string");
+            }
+        }
         let create = tools
             .iter()
             .find(|tool| tool["name"] == "create_task")
@@ -2406,6 +2422,290 @@ mod tests {
         let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}});
         let result = response_json(bound_request(&host, &session, call).await).await;
         assert_eq!(result["result"]["isError"], true);
+    }
+
+    #[tokio::test]
+    async fn a_bot_updates_only_task_speed_and_publishes_the_confirmed_revision() {
+        use crate::app::tasks::{
+            detail::{DetailLiveEvent, TaskDetailPublication},
+            test_support::{resumed_task, wait_for_mock_method},
+        };
+        use std::collections::BTreeMap;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut resumed = resumed_task("worker", root.path());
+        resumed["model"] = json!("m");
+        resumed["reasoningEffort"] = json!("high");
+        let models = json!({"data":[{
+            "id":"m","model":"m","displayName":"M","description":"Test","hidden":false,
+            "defaultReasoningEffort":"low","supportsPersonality":false,"isDefault":true,
+            "serviceTiers":[{"id":"priority","name":"Fast","description":"Fast"}]
+        }]});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed),
+            MockCodexResponse::ok("model/list", models),
+            MockCodexResponse::ok("thread/settings/update", json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&ManagedTask::new(
+                    "caller",
+                    RunBy::Codex,
+                    None,
+                    None,
+                    None,
+                ))?;
+                tables.insert_bot("pm", "caller")
+            })
+            .unwrap();
+        manage_test_thread(&state, "worker", root.path()).await;
+        let _viewer = state
+            .task_sessions
+            .acquire_viewer(&client.driver(), 1, "worker")
+            .await
+            .unwrap();
+        let before = state.task_sessions.snapshot("worker").await.unwrap();
+        let mut changes = state.task_sync.subscribe_updates();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("caller");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+
+        let call = call_bound_tool(
+            &host,
+            &session,
+            1,
+            "update_task_agent_settings",
+            json!({"taskId":"worker","speed":"priority"}),
+        );
+        let confirm = async {
+            wait_for_mock_method(&client, "thread/settings/update").await;
+            assert_eq!(
+                state.task_store.get("worker").unwrap().unwrap().speed,
+                "default"
+            );
+            client.mock_publish_event(CodexRuntimeEvent::Notification(
+                CodexNotification::ThreadSettingsUpdated {
+                    thread_id: "worker".into(),
+                    thread_settings: BTreeMap::from([("serviceTier".into(), json!("priority"))]),
+                },
+            ));
+        };
+        let (reply, ()) = timeout(Duration::from_secs(5), async {
+            tokio::join!(call, confirm)
+        })
+        .await
+        .unwrap();
+        let reply = reply.unwrap();
+        let publication = timeout(Duration::from_secs(2), changes.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskDetailPublication::State(updated) = publication else {
+            panic!("expected only a Task state update");
+        };
+        assert_eq!(updated.task_id, "worker");
+        assert!(updated.revision > before.revision);
+        assert_eq!(reply["revision"], updated.revision);
+        assert_eq!(reply["taskId"], "worker");
+        assert_eq!(reply["taskPath"], "/tasks/worker");
+        assert_eq!(reply["appliedSettings"]["model"], "m");
+        assert_eq!(reply["appliedSettings"]["effort"], "high");
+        assert_eq!(reply["appliedSettings"]["speed"], "priority");
+        let wire = json!(DetailLiveEvent::State(updated));
+        assert_eq!(wire["type"], "task-state");
+        assert_eq!(wire["payload"]["speed"], "priority");
+        assert!(wire["payload"].get("events").is_none());
+        assert!(wire["payload"]["task"]["activeTurn"].is_null());
+        assert_eq!(
+            state.task_store.get("worker").unwrap().unwrap().speed,
+            "priority"
+        );
+        assert!(
+            state
+                .task_store
+                .recent_prompts("worker")
+                .unwrap()
+                .is_empty()
+        );
+        let requests = client.mock_requests().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(
+            requests[2],
+            (
+                "thread/settings/update".into(),
+                json!({"threadId":"worker","serviceTier":"priority"})
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn bot_settings_reject_wrong_targets_and_unavailable_choices() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, host, session, created) = open_bot_for_settings(root.path()).await;
+        let task = created["detail"]["taskId"].as_str().unwrap();
+        let bot = &created["detail"]["task"]["botId"];
+        let update = "update_bot_agent_settings";
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
+        let initial = leader.requests("session/set_config_option");
+        for (id, name, args, error) in [
+            (
+                1,
+                "update_task_agent_settings",
+                json!({"taskId":task,"effort":"high"}),
+                "not_regular_task",
+            ),
+            (
+                2,
+                update,
+                json!({"botId":task,"effort":"high"}),
+                "bot_not_found",
+            ),
+            (
+                3,
+                update,
+                json!({"botId":bot,"speed":"priority"}),
+                "unavailable for the model",
+            ),
+            (
+                4,
+                update,
+                json!({"botId":bot,"permissionMode":"caffold:decides"}),
+                "reviewer_unavailable",
+            ),
+            (
+                5,
+                update,
+                json!({"botId":bot,"permissionMode":"ask"}),
+                "permission mode is unavailable",
+            ),
+        ] {
+            let result = call(id, name, args).await.unwrap_err();
+            assert!(result.contains(error), "{result}");
+        }
+        assert_eq!(leader.requests("session/set_config_option"), initial);
+
+        state.task_sessions.forget_thread(task).await;
+        let error = call(6, update, json!({"botId":bot,"effort":"high"}))
+            .await
+            .unwrap_err();
+        assert!(error.contains("task_not_idle"), "{error}");
+        assert_eq!(leader.requests("session/set_config_option"), initial);
+        assert!(leader.requests("session/prompt").is_empty());
+    }
+
+    #[tokio::test]
+    async fn bot_settings_cannot_be_changed_by_an_archived_caller() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, host, session, created) = open_bot_for_settings(root.path()).await;
+        let bot = &created["detail"]["task"]["botId"];
+        let initial = leader.requests("session/set_config_option");
+        state.task_store.archive("caller", 2).unwrap().unwrap();
+
+        let error = call_bound_tool(
+            &host,
+            &session,
+            1,
+            "update_bot_agent_settings",
+            json!({"botId":bot,"model":"grok-4.6"}),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("task_archived"), "{error}");
+        assert_eq!(leader.requests("session/set_config_option"), initial);
+    }
+
+    #[tokio::test]
+    async fn bot_settings_use_the_public_id_and_keep_the_confirmed_model_without_prompting() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, host, session, created) = open_bot_for_settings(root.path()).await;
+        let task = created["detail"]["taskId"].as_str().unwrap();
+        let bot = &created["detail"]["task"]["botId"];
+        let update = "update_bot_agent_settings";
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
+
+        let reply = call(1, update, json!({"botId":bot,"model":"grok-4.6"}))
+            .await
+            .unwrap();
+        assert_eq!(&reply["botId"], bot);
+        assert!(reply.get("taskId").is_none());
+        assert_eq!(
+            reply["appliedSettings"],
+            json!({
+                "model":"grok-4.6","effort":"xhigh","speed":"default","permissionMode":"ask"
+            })
+        );
+        let next = call(2, update, json!({"botId":bot,"effort":"low"}))
+            .await
+            .unwrap();
+        assert_eq!(next["appliedSettings"]["model"], "grok-4.6");
+        assert_eq!(next["appliedSettings"]["effort"], "low");
+        let saved = state.task_store.get(task).unwrap().unwrap();
+        assert_eq!(saved.model.as_deref(), Some("grok-4.6"));
+        assert_eq!(saved.reasoning_effort.as_deref(), Some("low"));
+        assert!(leader.requests("session/prompt").is_empty());
+        assert!(state.task_store.recent_prompts(task).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn bot_settings_cannot_change_during_a_turn() {
+        let root = tempfile::tempdir().unwrap();
+        let (_state, leader, host, session, created) = open_bot_for_settings(root.path()).await;
+        let bot = &created["detail"]["task"]["botId"];
+        let update = "update_bot_agent_settings";
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
+
+        call(1, "send_bot_prompt", json!({"botId":bot,"prompt":"Review"}))
+            .await
+            .unwrap();
+        leader.wait_for("session/prompt").await;
+        let applied = leader.requests("session/set_config_option");
+        let error = call(2, update, json!({"botId":bot,"effort":"xhigh"}))
+            .await
+            .unwrap_err();
+        assert!(error.contains("task_not_idle"), "{error}");
+        assert_eq!(leader.requests("session/set_config_option"), applied);
+        assert_eq!(leader.requests("session/prompt").len(), 1);
+    }
+
+    async fn open_bot_for_settings(
+        root: &Path,
+    ) -> (
+        TaskState,
+        MockLeader,
+        HttpMcpHost<CodexMcpBindings>,
+        TestSession,
+        Value,
+    ) {
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_test_thread(&state, "caller", root).await;
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.attach_runtime(state.task_runtime.clone());
+        let session = bind_thread(&host, "caller").await;
+        let app = router(state.clone());
+        let (status, created) = task_call(
+            &app,
+            Request::post("/api/bots")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "titleSource":"Review","workspaceName":"Team","provider":"grok",
+                        "model":"grok-4.5","effort":"low","permissionMode":"ask"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        (state, leader, host, session, created)
     }
 
     #[tokio::test]

@@ -377,7 +377,6 @@ export class ConversationState {
     const taskId = this.selectedTaskId;
     const request = updateTaskSettings(taskId, {
       bot: botId && workspaceId ? { botId, workspaceId } : undefined,
-      expected: shownSettings(detail),
       change,
     });
     this.settingRequest = request;

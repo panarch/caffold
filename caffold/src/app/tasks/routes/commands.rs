@@ -14,8 +14,9 @@ use crate::app::error::ApiError;
 use crate::app::tasks::lifecycle::CreateTask;
 use crate::app::tasks::now_ms;
 use crate::app::tasks::presence::active_record;
-use crate::app::tasks::runtime::{PromptInput, PromptSource, SubmissionError};
-use crate::app::tasks::sessions::SessionSnapshot;
+use crate::app::tasks::runtime::{
+    PromptInput, PromptSource, SubmissionError, managed_or_session_cwd,
+};
 #[cfg(test)]
 use crate::app::tasks::task_activity_ms;
 
@@ -117,7 +118,7 @@ async fn task_prompt_owned(
     let images = if request.image_paths.is_empty() {
         Vec::new()
     } else {
-        let directory = working_directory(recipient.cwd.as_deref(), snapshot.as_ref())?;
+        let directory = managed_or_session_cwd(recipient.cwd.as_deref(), snapshot.as_ref())?;
         prompt_images(state.fs.root(), &directory, &request.image_paths)?
     };
 
@@ -432,27 +433,6 @@ fn normalize_task_input(prompt: &str, image_count: usize) -> Result<&str, ApiErr
     Ok(prompt)
 }
 
-/// The directory the Task's agent works in: its managed worktree once that is
-/// ready, otherwise the directory its conversation runs in.
-pub(super) fn working_directory(
-    managed_cwd: Option<&str>,
-    snapshot: Option<&SessionSnapshot>,
-) -> Result<String, ApiError> {
-    if let Some(cwd) = managed_cwd {
-        return Ok(cwd.to_string());
-    }
-    snapshot
-        .and_then(|snapshot| snapshot.conversation.as_ref())
-        .map(|conversation| conversation.cwd.clone())
-        .filter(|cwd| !cwd.is_empty())
-        .ok_or_else(|| ApiError::Conflict {
-            code: "task_directory_unavailable",
-            message: "the task's conversation is not open, so where its agent works is unknown; \
-                      reopen the task and try again"
-                .to_string(),
-        })
-}
-
 /// The uploaded pictures a prompt shows its agent, each one of the raster
 /// formats every agent reads.
 fn prompt_images(
@@ -526,6 +506,7 @@ mod tests {
     use crate::app::tasks::active_list::ActiveTaskComposerSettings;
     use crate::app::tasks::push::PushService;
     use crate::app::tasks::runtime::{TaskRuntimeSignal, WorktreeContinuationStatus};
+    use crate::app::tasks::sessions::SessionSnapshot;
     use crate::git;
     use crate::task_store::{self, TaskProvider};
     use axum::body::Body;
@@ -2307,36 +2288,6 @@ Write the plan."#
         );
     }
 
-    #[tokio::test]
-    async fn the_working_directory_is_the_managed_worktree_before_the_conversation_cwd() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-working-directory";
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        assert!(matches!(
-            working_directory(None, state.task_sessions.snapshot(thread_id).await.as_ref()),
-            Err(ApiError::Conflict {
-                code: "task_directory_unavailable",
-                ..
-            })
-        ));
-
-        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
-        let snapshot = state.task_sessions.snapshot(thread_id).await;
-
-        assert_eq!(
-            working_directory(None, snapshot.as_ref()).unwrap(),
-            root.path().display().to_string()
-        );
-        assert_eq!(
-            working_directory(Some("/worktrees/one"), snapshot.as_ref()).unwrap(),
-            "/worktrees/one"
-        );
-    }
-
     #[test]
     fn a_prompt_image_is_named_by_what_its_bytes_are() {
         let root = tempfile::tempdir().unwrap();
@@ -4006,13 +3957,7 @@ mod grok_tests {
             "speed": "default",
             "permissionMode": "ask",
         });
-        let mut request = post(
-            &path,
-            json!({
-                "expected": expected,
-                "change": {"model": "grok-4.6"},
-            }),
-        );
+        let mut request = post(&path, json!({"change": {"model": "grok-4.6"}}));
         *request.method_mut() = Method::PATCH;
 
         let (status, reply) = call(&app, request).await;
@@ -4070,18 +4015,15 @@ mod grok_tests {
         let task = detail["taskId"].as_str().unwrap();
         let bot = &detail["task"]["botId"];
         let path = format!("/api/tasks/{task}/settings");
-        let before =
-            json!({"model":"grok-4.5","effort":"low","speed":"default","permissionMode":"ask"});
         let after =
             json!({"model":"grok-4.6","effort":"xhigh","speed":"default","permissionMode":"ask"});
 
-        let patch = |expected: &Value, change: Value| {
+        let patch = |change: Value| {
             let mut request = post(
                 &path,
                 json!({
                     "bot": {"botId": bot, "workspaceId": created["workspaceId"]},
                     "change": change,
-                    "expected": expected,
                 }),
             );
             *request.method_mut() = Method::PATCH;
@@ -4099,13 +4041,25 @@ mod grok_tests {
                 &path,
                 json!({
                     "bot": {"botId": target, "workspaceId": workspace},
-                    "expected": before,
                     "change": {"model": "grok-4.6"},
                 }),
             );
             *request.method_mut() = Method::PATCH;
             assert_eq!(call(&app, request).await.0, StatusCode::CONFLICT);
         }
+
+        let mut obsolete = post(
+            &path,
+            json!({
+                "bot": {"botId": bot, "workspaceId": created["workspaceId"]},
+                "expected": {"model":"grok-4.5","effort":"low","speed":"default","permissionMode":"ask"},
+                "change": {"model":"grok-4.6"},
+            }),
+        );
+        *obsolete.method_mut() = Method::PATCH;
+        let (status, error) = call(&app, obsolete).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert!(error.as_str().unwrap().contains("expected"));
 
         for choice in [
             json!({}),
@@ -4117,12 +4071,12 @@ mod grok_tests {
             json!({"permissionMode":"caffold:decides"}),
             json!({"effort":"low","model":"grok-4.6"}),
         ] {
-            let (status, body) = call(&app, patch(&before, choice)).await;
+            let (status, body) = call(&app, patch(choice)).await;
             assert!(!status.is_success(), "{body}");
         }
         assert_eq!(leader.requests(command).len(), initial);
 
-        let (status, changed) = call(&app, patch(&before, json!({"model":"grok-4.6"}))).await;
+        let (status, changed) = call(&app, patch(json!({"model":"grok-4.6"}))).await;
         assert_eq!(status, StatusCode::OK, "{changed}");
         assert_eq!(changed["settings"], after);
         assert!(changed["revision"].as_u64().unwrap() > detail["revision"].as_u64().unwrap());
@@ -4140,9 +4094,6 @@ mod grok_tests {
         let recorded: Value = from_str(&recorded).unwrap();
         assert_eq!(recorded["model"], after["model"]);
         assert_eq!(recorded["reasoningEffort"], after["effort"]);
-
-        let (status, stale) = call(&app, patch(&before, json!({"effort":"low"}))).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{stale}");
 
         let prompt = format!("/api/tasks/{task}/prompts");
         for (key, old) in [
@@ -4173,7 +4124,7 @@ mod grok_tests {
         );
         assert_eq!(leader.requests(command), applied);
 
-        let (status, busy) = call(&app, patch(&after, json!({"effort":"low"}))).await;
+        let (status, busy) = call(&app, patch(json!({"effort":"low"}))).await;
         assert_eq!(status, StatusCode::CONFLICT, "{busy}");
         assert_eq!(leader.requests(command), applied);
     }

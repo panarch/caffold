@@ -5,7 +5,8 @@ mod requests;
 
 use crate::agent::driver::AgentInstallation;
 use crate::agent::task_management_tools::{
-    AgentOptionsTarget, CreateTaskTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
+    AgentOptionsTarget, ConversationTarget, CreateTaskTarget, MembershipAction, TaskManagementCall,
+    TaskTurnSelection,
 };
 use crate::agent::{NORMAL_SPEED, TurnOptions};
 use crate::app::error::ApiError;
@@ -193,6 +194,32 @@ impl TaskRuntime {
                         "name": created.task.display_name,
                         "agentSettings": agent_settings(&created.task),
                     }))
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            TaskManagementCall::UpdateAgentSettings { target, change } => {
+                let runtime = self.clone();
+                tokio::spawn(async move {
+                    let (task, bot) = match target {
+                        ConversationTarget::Task(id) => {
+                            bots::require_regular(&runtime.task_store, &id).await?;
+                            (id, None)
+                        }
+                        ConversationTarget::Bot(id) => {
+                            (bots::task_id(&runtime.task_store, &id).await?, Some(id))
+                        }
+                    };
+                    let recipient = runtime.reserve_setting(&task, bot.as_deref()).await?;
+                    let (revision, settings) = runtime.apply_setting(recipient, change).await?;
+
+                    let mut response = match bot {
+                        Some(id) => json!({"botId": id, "botPath": bot_path(&id)}),
+                        None => json!({"taskId": task, "taskPath": task_path(&task)}),
+                    };
+                    response["revision"] = json!(revision);
+                    response["appliedSettings"] = json!(settings);
+                    Ok(response)
                 })
                 .await
                 .map_err(|e| e.to_string())?

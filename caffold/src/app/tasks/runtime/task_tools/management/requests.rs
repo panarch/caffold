@@ -1,5 +1,5 @@
 use crate::agent::AgentError;
-use crate::agent::task_management_tools::{PromptTarget, TaskPrompt};
+use crate::agent::task_management_tools::{ConversationTarget, TaskPrompt};
 use crate::app::error::ApiError;
 use crate::app::tasks::{bot_path, bots, task_path};
 use crate::app::tasks::{
@@ -31,14 +31,14 @@ impl TaskRuntime {
         };
 
         let (task_id, mut response) = match target {
-            PromptTarget::Task(id) => {
+            ConversationTarget::Task(id) => {
                 bots::require_regular(&self.task_store, &id)
                     .await
                     .map_err(|e| e.to_string())?;
                 let response = json!({"taskId": id, "taskPath": task_path(&id)});
                 (id, response)
             }
-            PromptTarget::Bot(id) => {
+            ConversationTarget::Bot(id) => {
                 let task_id = bots::task_id(&self.task_store, &id)
                     .await
                     .map_err(|e| e.to_string())?;

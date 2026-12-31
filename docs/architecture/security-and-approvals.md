@@ -144,10 +144,12 @@ existing ownership; Caffold adds no clarification ledger or waiting-state overla
 
 ## Caffold-Served Tools
 
-Task naming, reading the Task's recorded agent settings, managed-worktree
-preparation, Notes, and Browser Use are Caffold-owned operations. Caffold declares that closed tool set
-through each agent's native extension point and allows those calls without
-adding another Caffold approval card. Antigravity, GitHub Copilot, Muse Code, and Goose can request native permission before an MCP call. Each tool still enforces its own checks, such as
+Caffold declares a closed set of tools through each agent's native extension
+point. These include Task naming, reading and changing agent settings,
+managed-worktree preparation, Notes, and Browser Use. Caffold allows those
+calls without adding another approval card. Antigravity, GitHub Copilot,
+Muse Code, and Goose can request native permission before an MCP call.
+Each tool still enforces its own checks, such as
 the Task and Git lifecycle for the Task tools and a Note's content version for
 the Notes tools. An unknown tool or an unmanaged conversation is refused.
 Restoring an earlier Note body goes through the same version-checked write.
@@ -263,9 +265,10 @@ is on its way. A list that cannot be read, or that allows no mode, is shown as
 unavailable with its reason and holds the prompt until another model is chosen
 or the page is reloaded, so a prompt never leaves without a mode.
 
-Changing the permission mode in a Task or Bot requires an idle session with no
-pending approval. The server checks the agent's offered modes and reviewer
-availability before applying a direct choice. A fixed mode stays fixed.
+Changing the permission mode in a Task or Bot through the Composer or MCP
+requires an idle session with no pending approval. The server checks the
+agent's offered modes and reviewer availability before applying a direct
+choice. A fixed mode stays fixed.
 A change to effort or speed never requests a new permission mode.
 
 ## Reviewed Approvals

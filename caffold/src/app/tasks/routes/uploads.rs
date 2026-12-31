@@ -18,12 +18,12 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast;
 
-use super::commands::working_directory;
 use super::store::task_store_worktree_for_task;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::bots;
 use crate::app::tasks::presence::active_record;
+use crate::app::tasks::runtime::managed_or_session_cwd;
 use crate::app::tasks::worktrees::managed_prompt_cwd;
 
 const GIGABYTE: u64 = 1024 * 1024 * 1024;
@@ -181,7 +181,7 @@ async fn task_working_directory(state: &TaskState, task_id: &str) -> Result<Path
             Some(cwd) => Some(cwd),
             None => managed_prompt_cwd(worktree.as_ref())?,
         };
-    let cwd = working_directory(
+    let cwd = managed_or_session_cwd(
         managed_cwd.as_deref(),
         state.task_sessions.snapshot(task_id).await.as_ref(),
     )?;

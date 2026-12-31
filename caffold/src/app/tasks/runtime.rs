@@ -12,7 +12,7 @@ use tokio::sync::{Mutex, broadcast};
 use tokio::sync::{MutexGuard, oneshot};
 
 use super::{
-    bots, events::TaskEvents, lifecycle::TaskLifecycle, previews::Previews, push::PushService,
+    events::TaskEvents, lifecycle::TaskLifecycle, previews::Previews, push::PushService,
     workspace_access::WorkspaceAccess,
 };
 use crate::agent::{AgentError, driver::CommandOutput};
@@ -36,6 +36,7 @@ use crate::{
 };
 
 mod agent_options;
+mod agent_settings;
 mod bridge;
 pub(super) mod calls;
 mod completion_push;
@@ -43,12 +44,15 @@ mod prompt;
 mod schedules;
 mod server_requests;
 mod task_tools;
+mod working_directory;
 mod worktree_continuation;
 
 pub(in crate::app::tasks) use agent_options::{AgentInstallationsPayload, AgentModelsPayload};
+pub(in crate::app::tasks) use agent_settings::settings_conflict;
 use completion_push::CompletionPushMutes;
 pub(in crate::app::tasks) use prompt::{PromptInput, PromptSource, SubmissionError};
 use server_requests::PendingApproval;
+pub(in crate::app::tasks) use working_directory::managed_or_session_cwd;
 pub(in crate::app::tasks) use worktree_continuation::WorktreeContinuationStatus;
 
 /// Everything a Task is run through, whichever agent runs it.
@@ -243,36 +247,6 @@ impl TaskRuntime {
             .as_ref()
             .ok_or_else(|| AgentError::Failed("Task workspace access is unavailable.".into()))?;
         Ok(lifecycle.workspace_access(&managed.task_id, &cwd).await)
-    }
-
-    pub(in crate::app::tasks) async fn working_directory(
-        &self,
-        managed: &ManagedTask,
-    ) -> Result<String, AgentError> {
-        if let Some(cwd) = bots::fixed_cwd(&self.task_store, self.lifecycle.as_ref(), managed)
-            .await
-            .map_err(|e| AgentError::Failed(e.to_string()))?
-        {
-            return Ok(cwd);
-        }
-
-        let store = self.task_store.clone();
-        let id = managed.task_id.clone();
-        let owned = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
-            .await
-            .map_err(|error| AgentError::Failed(error.to_string()))?
-            .map_err(|error| AgentError::Failed(error.to_string()))?;
-        if let Some(worktree) = owned {
-            return Ok(worktree.worktree_path);
-        }
-
-        // Only ordinary navigation may fall back to a recorded directory.
-        let driver = self.agent_for(managed).await?.driver();
-        driver
-            .working_directory(&managed.task_id)
-            .await?
-            .or_else(|| managed.run_by.cwd().map(str::to_owned))
-            .ok_or_else(|| AgentError::Failed("The Task has no working directory.".into()))
     }
 
     /// A full output read must not start an unrelated agent just to find

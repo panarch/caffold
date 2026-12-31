@@ -1311,15 +1311,20 @@ Claude model can be an alias such as `opus`; `null` means Caffold holds no
 record of that setting. A Bot reads its own record through
 `read_current_bot_agent_settings`. Neither tool contacts the agent.
 
-`PATCH /api/tasks/{task_id}/settings` takes the settings the Composer displayed
-as `expected` and a single `change` such as `{"effort":"low"}`. For a Bot, the
-request also includes `bot` with its `botId` and `workspaceId`. The workspace
-list supplies the Bot's conversation `taskId` for the URL.
-The operation holds the same Task reservation as a prompt. A stale baseline
-is a conflict. The driver confirms the change on the idle session before the
-Task row is updated. The response contains `revision` and `settings`. Errors
-stop processing without retry or compensation. An external session can
-therefore differ from the saved defaults after a failure.
+`PATCH /api/tasks/{task_id}/settings` takes one `change`, for example
+`{"change":{"effort":"low"}}`. For a Bot, include `bot` with its `botId` and
+`workspaceId` and use the workspace list's conversation `taskId` in the URL.
+The response contains `revision` and `settings`. Prompt submission separately
+checks the Composer's `expected` settings when supplied.
+
+The Composer and the two MCP settings tools hold the same Task reservation
+as a prompt. They apply the choice to the current settings of an open, idle
+session. An active turn, background work or pending approval blocks the
+change. The driver checks support and confirms the selection before Caffold
+updates the Task row and publishes the revised settings to open views.
+Changing models can also change effort and speed. Errors stop processing
+without retry or compensation. An external session can therefore differ
+from the saved defaults after a failure.
 
 Codex checks a settings notification. Claude uses control requests including
 `apply_flag_settings` and `get_settings` for effort and speed. Copilot checks
@@ -1364,10 +1369,10 @@ Requests already sent still address the original Bot.
 
 ### Working with other Tasks on the host
 
-The MCP session identifies the calling Task or Bot. Task discovery, detail,
-history and target settings refer to ordinary Tasks. A Bot must supply a Task
-ID for `get_task`. Both roles can send prompts to either kind of recipient.
-Task tools reject a Bot's underlying conversation ID.
+The MCP session identifies the calling Task or Bot. Both roles can send
+prompts and change settings for either kind of recipient. Task tools reject
+a Bot's underlying conversation ID. A Bot must supply a regular Task ID for
+`get_task`.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -1380,6 +1385,8 @@ Task tools reject a Bot's underlying conversation ID.
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | Either `sectionId` or `cwd`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `create_bot` (Bots only) | Optional `workspaceId`, `titleSource`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A Bot in the given existing workspace or the caller’s current one. Returns `workspaceId`, `botId`, `botPath`, the initial `name` and applied `agentSettings`. |
+| `update_bot_agent_settings` | `botId` and exactly one of `model`, `effort`, `speed`, `permissionMode` | `botId`, `botPath`, `revision` and `appliedSettings`. |
+| `update_task_agent_settings` | `taskId` and exactly one of `model`, `effort`, `speed`, `permissionMode` | `taskId`, `taskPath`, `revision` and `appliedSettings`. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `muteCompletionPush`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
 | `notify_user` | `message` (plain text) | `{queued}` counts browser notifications queued for the calling conversation. Zero means no active subscriptions. |
@@ -1411,6 +1418,11 @@ working directory. `permissionModel` identifies the model used for the lookup.
 and whether the provider fixes the mode at conversation creation. A failed
 permission lookup returns `permissionModesUnavailable` alongside the model
 catalog. Pass an available mode's `mode` value as `permissionMode`.
+
+For example, `update_task_agent_settings` with
+`{"taskId":"<task-id>","speed":"priority"}` selects Fast on an open, idle
+Codex Task whose model offers that tier. The tools send no message and start
+no turn. Read the full confirmed selection from `appliedSettings`.
 
 The Composer and both prompt tools submit through the same runtime function.
 Sending to a running Task adds the message to its current turn. Sending to an
