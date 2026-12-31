@@ -24,7 +24,7 @@ pub(super) fn start(voice: &str, instructions: &str) -> Value {
             },
         }],
         "generation_config": {
-            "thinking_level": "low",
+            "thinking_level": "high",
             "speech_config": [{"voice": voice}],
             "audio_config": {"input_stream": "audio/pcm;rate=16000", "vad_mode": "auto"},
         },
