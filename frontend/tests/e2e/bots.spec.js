@@ -1712,6 +1712,8 @@ test(
   async ({ page, context }, testInfo) => {
     const site = await context.newPage();
     await site.setContent("<main style='font:20px sans-serif;padding:36px'><h1>CLI releases</h1><p>Release notes</p></main>");
+    // setContent can finish before Chromium has a frame to capture.
+    await site.waitForFunction(() => performance.getEntriesByType("paint").length > 0);
     const data = (await site.screenshot({ type: "jpeg" })).toString("base64");
     await site.close();
     let connections = 0;
