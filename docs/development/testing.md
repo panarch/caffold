@@ -130,9 +130,8 @@ A test written in Node does not make it frontend material, and a contract on
 the backend's own boundary belongs to the backend even when a different harness
 would be easier.
 
-Continuous integration follows the same ownership. Pull-request checks run one
-job per owner, and each job name says both whose it is and what kind of
-verification it performs:
+Continuous integration follows the same ownership. Each pull-request job
+names its owner and the kind of verification it performs.
 
 | Job | Reusable workflow in `.github/workflows/` | Verifies |
 | --- | --- | --- |
@@ -142,7 +141,7 @@ verification it performs:
 | Repository Tooling Tests | `repository-tooling-tests.yml` | PR cache cleanup, release versioning, notes and website publication |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
 | Linux Packaging Contracts | `linux-packaging-contracts.yml` | the install script, the Linux packaging checks, and the Linux release definitions |
-| Browser Tests / _project_ | `browser-tests.yml` | browser behavior, two Playwright shards per Chromium project and one WebKit job |
+| Browser Tests / _project_ (_shard_/_total_) | `browser-tests.yml` | browser behavior across 17 Chromium and 2 WebKit shards |
 | Rust Checks | `rust-checks.yml` | formatting, lints, and the Rust suites |
 
 A failing check therefore names its owner without being opened. The contract
@@ -232,20 +231,22 @@ desktop viewport; install that browser locally with
 `npx playwright install webkit`. Tags are Playwright test details, not title
 suffixes, and a runtime project-name skip is not a coverage declaration.
 
-Pull-request, `main`, and release checks run the five Chromium projects across
-two Playwright shards each plus one WebKit job in the same independent Ubuntu
-matrix; only the webkit job installs WebKit and its Linux dependencies. Each job
-starts its own server, selects only its coverage tags and shard, and uses one
-worker against its own fixture workspace. All eleven jobs must pass. Tests have
-no retries, and each shard uploads its failure artifacts. Tracing keeps the
+Pull-request, `main`, and release checks run the browser suite in 19
+independent Ubuntu jobs.
+Playwright splits `desktop` and `phone` into four shards each, `foldable`,
+`server-changes`, and `server-steady` into three each, and `webkit` into two.
+Each job starts its own server, selects only its coverage tags and shard, and
+uses one worker against its own fixture workspace. Every shard must pass
+without retries and uploads its own failure artifacts. Tracing keeps the
 existing `on-first-retry` setting, so ordinary runs with zero retries do not
 record traces. For a targeted diagnostic run, enable tracing explicitly with
 `--trace on`. The ordinary local command still runs the complete tagged suite in
 one Playwright invocation.
 
-The WebKit job caches Ubuntu `.deb` downloads by distribution, architecture
-and locked Playwright version. It refreshes the cache weekly and can reuse
-earlier downloads. Each run calls `npx playwright install --with-deps webkit`.
+Only the two WebKit shards install WebKit and its Linux dependencies. They
+share a cache of Ubuntu `.deb` downloads keyed by distribution, architecture
+and locked Playwright version. The key changes weekly and allows reuse of
+earlier downloads. Both shards run `npx playwright install --with-deps webkit`.
 APT checks restored files in `archives/partial/` against its package index
 and fetches missing or changed packages. The index update and browser
 download still need network access.

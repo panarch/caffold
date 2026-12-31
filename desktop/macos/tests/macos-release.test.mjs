@@ -201,10 +201,9 @@ test("release checks the source before versioning and packaging on macOS", () =>
 
   const browser = workflowJob(readWorkflow("browser-tests.yml"), "browser");
   assert.match(browser, /fail-fast: false/);
-  assert.match(browser, /project: \[desktop, server-changes, server-steady, foldable, phone\]/);
-  assert.match(browser, /shard: \[1, 2\]/);
-  assert.match(browser, /shard_total: \[2\]/);
-  assert.match(browser, /- project: webkit\n\s+browser: webkit\n\s+shard: 1\n\s+shard_total: 1/);
+  assert.ok(browser.includes(
+    "name: Browser Tests / ${{ matrix.project }} (${{ matrix.shard }}/${{ matrix.shard_total }})",
+  ));
   assert.match(
     browser,
     /npm run test:e2e -- --project=\$\{\{ matrix\.project \}\} --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.shard_total \}\}/,
@@ -355,7 +354,37 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.doesNotMatch(source + macos, /refs\/heads\/site/);
 });
 
-test("the WebKit job stages cached downloads for APT and runs the install even on a cache hit", () => {
+test("the browser matrix runs every project shard exactly once in its assigned engine", () => {
+  const browser = workflowJob(
+    readFileSync(resolve(repoRoot, ".github/workflows/browser-tests.yml"), "utf8"),
+    "browser",
+  );
+  const matrix = browser.match(/^      matrix:\n([\s\S]*?)^    steps:/m)?.[1];
+  assert.ok(matrix);
+  const rows = matrix.split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+  assert.equal(rows.shift(), "include:");
+
+  const expected = [];
+  for (const [project, total] of [
+    ["desktop", 4],
+    ["phone", 4],
+    ["foldable", 3],
+    ["server-changes", 3],
+    ["server-steady", 3],
+    ["webkit", 2],
+  ]) {
+    const engine = project === "webkit" ? "webkit" : "chromium";
+    for (let shard = 1; shard <= total; shard++) {
+      expected.push(`- { project: ${project}, browser: ${engine}, shard: ${shard}, shard_total: ${total} }`);
+    }
+  }
+  assert.deepEqual(rows.sort(), expected.sort());
+  assert.match(workflowStep(browser, "Install Chromium"), /if: matrix\.browser == 'chromium'$/m);
+});
+
+test("the WebKit shards stage cached downloads for APT and run the install even on a cache hit", () => {
   const browser = workflowJob(
     readFileSync(resolve(repoRoot, ".github/workflows/browser-tests.yml"), "utf8"),
     "browser",

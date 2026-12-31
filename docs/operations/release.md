@@ -141,7 +141,7 @@ commit, and takes no release-specific inputs:
 - `repository-tooling-tests.yml`: the PR cache cleanup contract, release versioning, notes, website inputs and simulated publication and recovery.
 - `macos-packaging-contracts.yml`: portable packaging and installer contracts.
 - `linux-packaging-contracts.yml`: the install script against a local release and stand-ins for systemd, the Linux packaging checks, and the Linux workflow definitions.
-- `browser-tests.yml`: two Playwright shards each for desktop, server-changes, server-steady, foldable, and phone, and one webkit job for `@webkit` tests in WebKit, with one worker and an isolated fixture workspace per job. Browser configuration and retry behavior match ordinary CI.
+- `browser-tests.yml` runs four Playwright shards each for `desktop` and `phone`, three each for `foldable`, `server-changes`, and `server-steady`, and two for `webkit`. Each shard uses one worker and an isolated fixture workspace. Browser configuration and retry behavior match ordinary CI.
 - `rust-checks.yml`: formatting, locked tests, and locked Clippy.
 
 Only after every shared check succeeds does Release call `macos-release.yml`.
