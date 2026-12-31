@@ -1,6 +1,8 @@
 //! The Task management contract used by both Caffold MCP transports.
 
 pub(crate) mod board;
+
+use super::driver::SettingsChange;
 use serde_json::{Map, Value, json};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -12,14 +14,14 @@ pub(crate) struct TaskTurnSelection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PromptTarget {
+pub(crate) enum ConversationTarget {
     Task(String),
     Bot(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TaskPrompt {
-    pub target: PromptTarget,
+    pub target: ConversationTarget,
     pub prompt: String,
     pub reply_to: Option<String>,
     pub mute_completion_push: bool,
@@ -99,6 +101,10 @@ pub(crate) enum TaskManagementCall {
         provider: Option<String>,
         selection: TaskTurnSelection,
     },
+    UpdateAgentSettings {
+        target: ConversationTarget,
+        change: SettingsChange,
+    },
     SendTaskPrompt(TaskPrompt),
     NotifyUser {
         message: String,
@@ -131,6 +137,8 @@ enum Tool {
     ListAgentOptions,
     CreateTask,
     CreateBot,
+    UpdateTaskAgentSettings,
+    UpdateBotAgentSettings,
     SendTaskPrompt,
     SendBotPrompt,
     NotifyUser,
@@ -145,6 +153,8 @@ struct Spec {
     required: &'static [&'static str],
     optional: &'static [&'static str],
 }
+
+const SETTINGS: &[&str] = &["model", "effort", "speed", "permissionMode"];
 
 const PROMPT_OPTIONS: &[&str] = &[
     "replyTo",
@@ -213,6 +223,20 @@ const SPECS: &[Spec] = &[
             "speed",
             "permissionMode",
         ],
+    },
+    Spec {
+        tool: Tool::UpdateTaskAgentSettings,
+        name: "update_task_agent_settings",
+        description: "Change exactly one of model, effort, speed or permissionMode on an open, idle regular Task by taskId. Use list_agent_options for supported values. Returns the applied settings without sending a message or starting a turn.",
+        required: &["taskId"],
+        optional: SETTINGS,
+    },
+    Spec {
+        tool: Tool::UpdateBotAgentSettings,
+        name: "update_bot_agent_settings",
+        description: "Change exactly one of model, effort, speed or permissionMode on an open, idle bot by botId. Returns the applied settings without sending a message or starting a turn.",
+        required: &["botId"],
+        optional: SETTINGS,
     },
     Spec {
         tool: Tool::SendTaskPrompt,
@@ -438,6 +462,13 @@ impl Spec {
                 "required": self.required,
             },
         });
+        if matches!(
+            self.tool,
+            Tool::UpdateTaskAgentSettings | Tool::UpdateBotAgentSettings
+        ) {
+            definition["inputSchema"]["minProperties"] = json!(2);
+            definition["inputSchema"]["maxProperties"] = json!(2);
+        }
         if matches!(self.tool, Tool::ListBots | Tool::ListWorkspaces) {
             definition["annotations"] = json!({"readOnlyHint": true});
         }
@@ -482,6 +513,16 @@ impl Spec {
         };
         let required =
             |key: &str| field(key).ok_or_else(|| format!("{} requires {key}.", self.name));
+        let recipient = || {
+            if matches!(
+                self.tool,
+                Tool::SendBotPrompt | Tool::UpdateBotAgentSettings
+            ) {
+                required("botId").map(ConversationTarget::Bot)
+            } else {
+                required("taskId").map(ConversationTarget::Task)
+            }
+        };
         let selection = || TaskTurnSelection {
             model: field("model"),
             effort: field("effort"),
@@ -592,13 +633,18 @@ impl Spec {
                 provider: field("provider"),
                 selection: selection(),
             },
+            Tool::UpdateTaskAgentSettings | Tool::UpdateBotAgentSettings => {
+                let target = recipient()?;
+                let choices = SETTINGS.iter().filter_map(|key| {
+                    field(key).map(|value| ((*key).to_owned(), Value::String(value)))
+                });
+                let change = serde_json::from_value(Value::Object(choices.collect()))
+                    .map_err(|_| "Choose exactly one of model, effort, speed or permissionMode.")?;
+                TaskManagementCall::UpdateAgentSettings { target, change }
+            }
             Tool::SendTaskPrompt | Tool::SendBotPrompt => {
                 TaskManagementCall::SendTaskPrompt(TaskPrompt {
-                    target: if matches!(self.tool, Tool::SendBotPrompt) {
-                        PromptTarget::Bot(required("botId")?)
-                    } else {
-                        PromptTarget::Task(required("taskId")?)
-                    },
+                    target: recipient()?,
                     prompt: required("prompt")?,
                     reply_to: field("replyTo"),
                     mute_completion_push: args.get("muteCompletionPush")
@@ -810,6 +856,31 @@ mod tests {
     }
 
     #[test]
+    fn settings_require_one_choice_and_only_the_named_target() {
+        for (name, key, wrong) in [
+            ("update_task_agent_settings", "taskId", "botId"),
+            ("update_bot_agent_settings", "botId", "taskId"),
+        ] {
+            for args in [
+                json!({"model":"chosen"}),
+                json!({(key):"T"}),
+                json!({(wrong):"T","effort":"high"}),
+                json!({(key):"T",(wrong):"B","speed":"fast"}),
+                json!({(key):"T","model":"m","effort":"low"}),
+                json!({(key):"T","speed":" "}),
+                json!({(key):"T","permissionMode":null}),
+                json!({(key):"T","speed":"fast","prompt":"start"}),
+                json!({(key):"T","speed":"fast","expected":{}}),
+            ] {
+                assert!(
+                    task_management_call(name, &args).unwrap().is_err(),
+                    "{name} {args}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn new_turns_accept_turn_settings_and_replies() {
         let call = task_management_call(
             "send_task_prompt",
@@ -820,7 +891,7 @@ mod tests {
         assert_eq!(
             call,
             TaskManagementCall::SendTaskPrompt(TaskPrompt {
-                target: PromptTarget::Task("A".into()),
+                target: ConversationTarget::Task("A".into()),
                 prompt: "Done".into(),
                 reply_to: Some("r1".into()),
                 mute_completion_push: false,
@@ -844,7 +915,7 @@ mod tests {
         assert_eq!(
             call,
             TaskManagementCall::SendTaskPrompt(TaskPrompt {
-                target: PromptTarget::Bot("B".into()),
+                target: ConversationTarget::Bot("B".into()),
                 prompt: "Report".into(),
                 reply_to: Some("R".into()),
                 mute_completion_push: true,

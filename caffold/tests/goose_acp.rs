@@ -260,12 +260,6 @@ async fn a_bot_stops_after_the_provider_changes_but_the_model_fails() {
                 "botId": detail["task"]["botId"],
                 "workspaceId": bot["workspaceId"],
             },
-            "expected": {
-                "model": detail["model"],
-                "effort": detail["reasoningEffort"],
-                "speed": detail["speed"],
-                "permissionMode": detail["permissionMode"],
-            },
             "change": {"model": model},
         });
 

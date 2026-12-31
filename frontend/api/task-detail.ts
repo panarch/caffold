@@ -331,7 +331,6 @@ export function updateTaskSettings(
   taskId: string,
   body: {
     bot?: { botId: string; workspaceId: string };
-    expected: TaskSettings;
     change: TaskSettingChange;
   },
 ) {

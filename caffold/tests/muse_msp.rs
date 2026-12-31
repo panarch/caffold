@@ -2,7 +2,7 @@
 
 mod support;
 
-use reqwest::{Client, Method};
+use reqwest::{Client, Method, RequestBuilder};
 use serde_json::{Value, from_str, json};
 use std::{fs, os::unix::net::UnixListener, path::PathBuf, time::Duration};
 use support::{Backend, TurnState};
@@ -70,7 +70,7 @@ impl Peer {
             .join(format!("{id}.json"))
     }
 
-    async fn recorded_history(&self, task: &str) -> Value {
+    async fn signed_tool(&self, task: &str, name: &str, arguments: Value) -> RequestBuilder {
         let binding = self.binding(task);
         let client = Client::new();
         let request = |id: u8, method: &str, params: Value| {
@@ -89,15 +89,17 @@ impl Peer {
             .send()
             .await
             .unwrap();
-        let params = json!({"name":"read_task_history", "arguments":{"taskId":task, "limit":1}});
-        let result = request(2, "tools/call", params)
-            .header("mcp-session-id", &init.headers()["mcp-session-id"])
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap();
+        assert!(
+            init.status().is_success(),
+            "{name} initialization failed: {}",
+            init.status()
+        );
+        let params = json!({"name": name, "arguments": arguments});
+        request(2, "tools/call", params).header("mcp-session-id", &init.headers()["mcp-session-id"])
+    }
+
+    async fn call_tool(request: RequestBuilder) -> Value {
+        let result = request.send().await.unwrap().text().await.unwrap();
         let reply: Value = serde_json::from_str(&result).unwrap();
         assert_eq!(reply["result"]["isError"], false, "{reply}");
         serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
@@ -145,12 +147,6 @@ async fn a_bot_sets_muse_model_and_effort_without_a_turn_or_permission_change() 
     let id = detail["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
-    let mut expected = json!({
-        "model": detail["model"],
-        "speed": detail["speed"],
-        "effort": detail["reasoningEffort"],
-        "permissionMode": detail["permissionMode"],
-    });
 
     for change in [
         json!({"model": "muse-ember-1.1"}),
@@ -161,7 +157,6 @@ async fn a_bot_sets_muse_model_and_effort_without_a_turn_or_permission_change() 
                 "botId": detail["task"]["botId"],
                 "workspaceId": created["workspaceId"],
             },
-            "expected": expected,
             "change": change,
         });
 
@@ -179,7 +174,7 @@ async fn a_bot_sets_muse_model_and_effort_without_a_turn_or_permission_change() 
             result["settings"]["permissionMode"], ":read-only",
             "{result}"
         );
-        expected = result["settings"].clone();
+        assert_eq!(result["settings"]["model"], "muse-ember-1.1");
     }
 
     let calls = peer.requests();
@@ -211,6 +206,51 @@ async fn a_bot_sets_muse_model_and_effort_without_a_turn_or_permission_change() 
             .iter()
             .any(|r| r["method"] == "turn/start" && r["reasoningEffort"] == "minimal")
     );
+}
+
+#[tokio::test]
+async fn mcp_saves_settings_across_backend_replacement_without_a_prompt() {
+    let mut peer = Peer::start("providerCatalog").await;
+    let caller = peer.create().await;
+    let caller = caller["detail"]["taskId"].as_str().unwrap();
+    let created = peer
+        .app
+        .post(
+            "/api/bots",
+            json!({
+                "workspaceName":"Project", "titleSource":"Review", "provider":"muse",
+                "model":"muse-ember-1.0", "permissionMode":":read-only"
+            }),
+        )
+        .await
+        .unwrap();
+    let bot = &created["detail"]["task"]["botId"];
+    let task = created["detail"]["taskId"].as_str().unwrap();
+
+    let change = peer
+        .signed_tool(
+            caller,
+            "update_bot_agent_settings",
+            json!({"botId":bot, "model":"muse-ember-1.1"}),
+        )
+        .await;
+    let changed = Peer::call_tool(change).await;
+    assert_eq!(changed["appliedSettings"]["model"], "muse-ember-1.1");
+    let detail = peer.app.get(&format!("/api/tasks/{task}")).await.unwrap();
+    assert_eq!(detail["model"], "muse-ember-1.1");
+    assert_eq!(detail["revision"], changed["revision"]);
+
+    // Keep the bot's signed MCP session across replacement, as a running
+    // Muse client would. The new server reads the Task from its store.
+    let read = peer
+        .signed_tool(task, "read_current_bot_agent_settings", json!({}))
+        .await;
+    peer.app.replace().await;
+    let saved = Peer::call_tool(read).await;
+    assert_eq!(&saved["botId"], bot);
+    assert_eq!(saved["model"], "muse-ember-1.1");
+    assert_eq!(saved["permissionMode"], ":read-only");
+    assert!(!peer.requests().iter().any(|r| r["method"] == "turn/start"));
 }
 
 #[tokio::test]
@@ -1285,7 +1325,10 @@ async fn a_device_change_keeps_the_same_session_for_both_tasks_and_forks() {
             .wait_for(TurnState::Idle, Duration::from_secs(8))
             .await;
 
-        let history = peer.recorded_history(task).await;
+        let read = peer
+            .signed_tool(task, "read_task_history", json!({"taskId":task, "limit":1}))
+            .await;
+        let history = Peer::call_tool(read).await;
         assert_eq!(history["source"]["taskId"], task);
         assert!(!history["turns"].as_array().unwrap().is_empty());
         let first = sent["turnId"].as_str().unwrap();

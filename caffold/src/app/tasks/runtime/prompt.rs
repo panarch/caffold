@@ -5,6 +5,7 @@ use crate::agent::{AgentError, ConversationItem, PromptImage, TurnOptions, TurnS
 use crate::app::error::ApiError;
 use crate::app::tasks::{composer_settings, events::accepted_user_message_event};
 use crate::task_store::{ComposerSettings, ManagedTask};
+pub(super) use submission::ReservedPrompt;
 pub(in crate::app::tasks) use submission::{PromptInput, PromptSource};
 
 use super::{TaskAgent, TaskRuntime};

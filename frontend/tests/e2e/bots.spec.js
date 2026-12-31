@@ -265,7 +265,7 @@ test("a bot applies a direct setting without sending or losing the draft", { tag
   expect(changes).toHaveLength(0);
   await composer.locator('[data-effort="high"]').click();
   await expect.poll(() => changes.length).toBe(1);
-  expect(changes[0]).toEqual({ bot: { botId, workspaceId }, expected: initial, change: { effort: "high" } });
+  expect(changes[0]).toEqual({ bot: { botId, workspaceId }, change: { effort: "high" } });
   await draft.fill("Kept while saving");
   await draft.press("Enter");
   expect(prompts).toHaveLength(0);
@@ -295,8 +295,8 @@ test("a bot changes model, speed and permission and keeps a newer window's selec
   const opened = { ...detail, provider: "codex", ...settings, reasoningEffort: settings.effort };
   await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: opened }));
   await page.route(`**/api/tasks/${taskId}/settings`, async (route) => {
-    const { expected, change } = route.request().postDataJSON();
-    expect(expected).toEqual(settings);
+    const { bot, change } = route.request().postDataJSON();
+    expect(bot).toEqual({ botId, workspaceId });
     changes.push(change);
     settings = { ...settings, ...change, ...(change.model && { speed: "default", effort: "medium" }) };
     if (change.permissionMode) {

@@ -839,6 +839,32 @@ test("a speed change survives Task switching without a message", { tag: "@server
   await expect(form.locator(".task-model-speed")).toHaveCount(1);
 });
 
+test("an external speed change updates the open Composer without submitting its draft", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const detail = taskDetailFixture({ model: "gpt-test", reasoningEffort: "medium" });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+  const writes = [];
+  await page.route(/\/api\/tasks\/thread-1\/(settings|prompts)$/, (route) => {
+    writes.push(route.request().url());
+    return route.abort();
+  });
+
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, detail);
+  const form = page.locator(".task-follow-up-form");
+  const draft = form.getByRole("textbox", { name: "Follow-up prompt" });
+  await draft.fill("Still editing");
+  await expect(form.locator('input[name="speed"]')).toHaveValue("default");
+
+  await page.evaluate((state) => {
+    window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
+  }, { ...detail, revision: detail.revision + 1, speed: "priority" });
+  await expect(form.locator(".task-model-button")).toHaveAttribute("title", /Fast/);
+  await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
+  await expect(draft).toHaveValue("Still editing");
+  expect(writes).toEqual([]);
+});
+
 test("a missing model waits for a direct selection before sending", { tag: "@server-changes" }, async ({ page }) => {
   await installTaskApiFixture(page);
   const detail = taskDetailFixture({ model: "missing" });
@@ -867,8 +893,14 @@ async function acceptTaskSetting(page, detail) {
   await page.route(`**/api/tasks/${detail.taskId}/settings`, (route) => {
     const body = route.request().postDataJSON();
     requests.push(body);
-    const { expected, change } = body;
-    const settings = { ...expected, ...change };
+    const { change } = body;
+    const settings = {
+      model: detail.model,
+      effort: detail.reasoningEffort,
+      speed: detail.speed,
+      permissionMode: detail.permissionMode,
+      ...change,
+    };
     if (change.model === "haiku") settings.effort = null;
     Object.assign(detail, {
       revision: detail.revision + 1,
@@ -1429,7 +1461,6 @@ test("an existing Task changes approval mode before the follow-up prompt", { tag
   await expect(picker).toContainText("Auto review");
   expect(changes).toEqual([{
     change: { permissionMode: "approveForMe" },
-    expected: expect.objectContaining({ permissionMode: "askForApproval" }),
   }]);
   expect(submittedBody).toBeNull();
 
@@ -1439,6 +1470,7 @@ test("an existing Task changes approval mode before the follow-up prompt", { tag
   await expect.poll(() => submittedBody).not.toBeNull();
   expect(submittedBody).toMatchObject({
     prompt: "Continue the task",
+    expected: { permissionMode: "approveForMe" },
     permissionMode: "approveForMe",
   });
 });
