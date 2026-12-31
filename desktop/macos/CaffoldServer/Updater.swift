@@ -10,7 +10,9 @@ final class ApplicationUpdater {
     ) -> Void
 
     private static let lastShownAttemptKey = "update.lastShownAttemptId"
+    private static let releaseLimitKey = "update.releaseLimit"
     private static let staleCheckInterval: TimeInterval = 6 * 60 * 60
+    private static let failureInterval: TimeInterval = 5 * 60
     /// How long a relaunched app waits for the update that relaunched it to
     /// record its outcome.
     private static let resultChecks = 60
@@ -28,7 +30,9 @@ final class ApplicationUpdater {
     private let logger: (String) -> Void
 
     private var latestRelease: CaffoldRelease?
-    private var lastCheckAt: Date?
+    private var nextAutomaticCheck: Date?
+    private var limit: ReleaseCheckLimit?
+    private var retryTimer: Timer?
     private var isChecking = false
     private var isInstalling = false
 
@@ -72,7 +76,16 @@ final class ApplicationUpdater {
         self.serverIsExternal = serverIsExternal
         self.serverPort = serverPort
         self.logger = logger
+        if let data = defaults.data(forKey: Self.releaseLimitKey),
+           let saved = try? JSONDecoder().decode(ReleaseCheckLimit.self, from: data),
+           saved.retryAt > Date() {
+            limit = saved
+        }
         updateMenuTitle()
+    }
+
+    deinit {
+        retryTimer?.invalidate()
     }
 
     func checkAutomatically() {
@@ -83,7 +96,7 @@ final class ApplicationUpdater {
         guard
             !isChecking,
             !isInstalling,
-            lastCheckAt.map({ Date().timeIntervalSince($0) >= Self.staleCheckInterval }) ?? true
+            nextAutomaticCheck.map({ Date() >= $0 }) ?? true
         else {
             return
         }
@@ -106,6 +119,9 @@ final class ApplicationUpdater {
 
     private func checkForUpdates(presentingResult: Bool) {
         guard !isChecking, !isInstalling else { return }
+        if let limit, Date() < limit.retryAt { return }
+
+        retryTimer?.invalidate()
         isChecking = true
         menuItem.title = "Checking for Updates…"
         menuItem.isEnabled = false
@@ -116,7 +132,20 @@ final class ApplicationUpdater {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isChecking = false
-                self.lastCheckAt = Date()
+                let now = Date()
+                if let response = response as? HTTPURLResponse,
+                   let limit = ReleaseCheckLimit(response, data: data, now: now, previous: self.limit) {
+                    self.limit = limit
+                    self.defaults.set(try? JSONEncoder().encode(limit), forKey: Self.releaseLimitKey)
+                    self.latestRelease = nil
+                    self.nextAutomaticCheck = limit.retryAt
+                    self.updateMenuTitle()
+                    self.logger("Update check limited by GitHub (HTTP \(response.statusCode)) until \(limit.retryAt).")
+                    return
+                }
+
+                self.limit = nil
+                self.defaults.removeObject(forKey: Self.releaseLimitKey)
                 do {
                     if let error { throw error }
                     guard
@@ -128,6 +157,7 @@ final class ApplicationUpdater {
                     }
 
                     let release = try decodeCaffoldRelease(data)
+                    self.nextAutomaticCheck = now.addingTimeInterval(Self.staleCheckInterval)
                     self.latestRelease = release
                     self.updateMenuTitle()
                     if presentingResult {
@@ -141,6 +171,8 @@ final class ApplicationUpdater {
                         }
                     }
                 } catch {
+                    self.nextAutomaticCheck = now.addingTimeInterval(Self.failureInterval)
+                    self.latestRelease = nil
                     self.updateMenuTitle()
                     self.logger("Update check failed: \(error.localizedDescription)")
                     if presentingResult {
@@ -316,6 +348,19 @@ final class ApplicationUpdater {
     }
 
     private func updateMenuTitle() {
+        retryTimer?.invalidate()
+        if let limit, Date() < limit.retryAt {
+            menuItem.title = "Check for Updates after \(limit.displayTime)"
+            menuItem.isEnabled = false
+            // Refresh an open menu without making a background request.
+            let timer = Timer(fire: limit.retryAt, interval: 0, repeats: false) { [weak self] _ in
+                self?.updateMenuTitle()
+            }
+            retryTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+            return
+        }
+
         if let latestRelease, latestRelease.version > currentVersion {
             menuItem.title = "Update to Caffold \(latestRelease.version)…"
         } else {

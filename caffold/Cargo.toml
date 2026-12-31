@@ -46,6 +46,10 @@ name = "muse_live"
 path = "tests/muse_live.rs"
 
 [[test]]
+name = "release_check"
+path = "tests/release_check.rs"
+
+[[test]]
 name = "task_management_live"
 path = "tests/task_management_live.rs"
 
@@ -56,7 +60,7 @@ async-trait = "0.1"
 axum = { version = "0.8.4", features = ["ws"] }
 base64 = "0.22.1"
 caffold-runner = { path = "../runners/caffold" }
-chrono = "0.4.45"
+chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.5.40", features = ["derive"] }
 copilot-sdk = { version = "=2.0.0", default-features = false, features = ["local-runtime"] }
 diffy = { version = "0.5.2", features = ["std"] }

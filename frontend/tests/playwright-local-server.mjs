@@ -93,6 +93,8 @@ export async function createLivePlaywrightServer({
       env: {
         ...environment,
         CAFFOLD_CODEX_BIN: codexBin,
+        // The agent can be live without asking GitHub about Caffold releases.
+        CAFFOLD_LATEST_RELEASE_URL: "http://127.0.0.1:9/",
         CAFFOLD_LIVE_PORT: String(port),
         CAFFOLD_LIVE_RUNTIME_ROOT: runtimeRoot,
       },

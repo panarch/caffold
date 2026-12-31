@@ -188,6 +188,9 @@ impl Backend {
 
     fn launch(&mut self) {
         let process = Command::new(BINARY)
+            // Every server checks for updates at startup, including replacements.
+            // Only a case with its own local release fixture should override this.
+            .env("CAFFOLD_LATEST_RELEASE_URL", "http://127.0.0.1:9/")
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .args(["serve", "--host", "127.0.0.1", "--port"])
             .arg(self.at.port.to_string())

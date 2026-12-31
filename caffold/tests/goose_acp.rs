@@ -39,7 +39,6 @@ impl Peer {
                 "CAFFOLD_CODEX_BIN",
                 concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-codex"),
             ),
-            ("CAFFOLD_LATEST_RELEASE_URL", "http://127.0.0.1:9/"),
         ])
         .await;
         Self { app, profile }

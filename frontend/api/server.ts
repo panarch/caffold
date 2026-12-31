@@ -52,7 +52,7 @@ export async function getCaffoldUpdate() {
   );
 }
 
-/** Has the server ask GitHub now, and answers as `getCaffoldUpdate` does. */
+/** Bypasses the server cache unless GitHub has limited checks. */
 export async function checkCaffoldUpdate() {
   return requestJson<CaffoldUpdateStatus>(
     "/api/caffold/update/check",
@@ -70,6 +70,8 @@ export interface CaffoldUpdateStatus {
   updateAvailable?: boolean;
   latestRelease?: { version: string; url: string } | null;
   releaseError?: string | null;
+  /** ISO timestamp while GitHub limits automatic and manual checks. */
+  releaseRetryAt?: string | null;
   runningAttempt?: { toVersion?: string | null } | null;
   lastAttempt?: CaffoldUpdateAttempt | null;
   updateTask?: { cwd: string; command: string } | null;

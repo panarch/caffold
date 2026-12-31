@@ -407,7 +407,9 @@ recovery outside About; while About is selected, its page-owned
 [refresh lifecycle](#settings) requests the reads. About's **Check for Updates**
 emits a check request, for which the shell sends `POST
 /api/caffold/update/check` and republishes its last answer marked as checking
-until the server, having asked GitHub, replies. Concurrent reads merge, and a
+until the server replies. The server enforces the [release check interval](../operations/release.md#checking-for-releases).
+About uses the optional `releaseRetryAt` timestamp to disable manual checks
+and redraws at expiry without starting a request. Concurrent reads merge, and a
 read that starts during a check waits for the check. Only the request started
 last is applied, so a read that left before a check cannot replace the
 check's answer. The shell never holds recovery up for an answer, and passes it
