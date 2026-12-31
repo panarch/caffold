@@ -384,8 +384,8 @@ test("opens resolved Markdown file links through Task Review with native link se
       contentType: "application/json",
       body: JSON.stringify({
         error: {
-          code: "path_not_found",
-          message: "The selected file is no longer available.",
+          code: "not_found",
+          message: "path was not found: src/delta.rs",
         },
       }),
     });
@@ -562,7 +562,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     `/tasks/${scenario.taskId}/review?nav=files&view=source&file=delta.rs`,
   );
   await expect(viewer.locator(".error-panel")).toContainText(
-    "The selected file is no longer available.",
+    "This file could not be found.",
   );
 });
 

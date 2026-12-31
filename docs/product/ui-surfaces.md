@@ -948,6 +948,10 @@ folder, format, size and when it changed. The folder unfolds the full path
 and, for a change, Repository, each with Copy. Download saves the current
 file, including a large or binary file that no viewer can show.
 
+Opening a binary file, text that is not UTF-8, or text over 1 MB shows a notice
+that it cannot be previewed, with Download, in Integrated Review and Bot Files
+alike. A file that is missing or cannot be read shows an error instead.
+
 In Working Tree and Branch, a changed file keeps these details and Download
 across Diff, Visual, Source and Preview. The status sits beside the file name
 and Diff names the comparison base. Size always describes the current file.

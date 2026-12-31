@@ -2716,6 +2716,13 @@ Modified reads "Unknown" only when the server does not say. `/api/download`
 streams the file's bytes as an attachment without the viewers' size limits or
 text checks, so a file no viewer can show can still be saved.
 
+`/api/file` answers a file it does not show as text with `binary_file`,
+`invalid_utf8`, or, for text over 1 MiB, `file_too_large`. Of a file over that
+size it reads only the first 8 KiB, to tell a binary file from text. Review and
+Bot Files hand a failed text read to the file viewer's `setReadFailure`, which
+chooses by that code: these three show a notice with File details and
+Download, and any other failure shows an error.
+
 Visual reads the two sides of the change from `/api/git/diff-versions`,
 `/api/git/commit-diff-versions`, or `/api/git/compare-diff-versions`, which run
 the same git diff as Diff with `--raw` and name each side by its blob id, by

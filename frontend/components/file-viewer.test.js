@@ -274,6 +274,8 @@ function retainingViewer(state) {
     "deactivate",
     "closeZoomPopover",
     "setNotice",
+    "setError",
+    "setReadFailure",
     "setEmpty",
   ]) {
     owner[method] = fileViewer[method].bind(owner);
@@ -292,7 +294,7 @@ after(() => {
   delete globalThis.window;
 });
 
-const shown = { status: "notice", message: "README.md", actionLabel: "", action: "", title: "" };
+const shown = { status: "notice", message: "README.md", actionLabel: "", action: "", presentation: { title: "" } };
 
 test("keeps shown content while another file loads and replaces it when that file arrives", () => {
   const { owner, timers } = retainingViewer(shown);
@@ -349,6 +351,29 @@ test("with nothing shown, a request loads at once and leaves the phrase its own 
 
   owner.setNotice("first.md");
   assert.equal(owner.state.status, "notice", "an arriving state replaces the loading state");
+});
+
+test("a file no viewer shows gets a notice, and only a file that could not be read is an error", () => {
+  const presentation = { title: "app.apk", details: { downloadPath: "repo/app.apk" } };
+  const answers = [
+    ["binary_file", "notice", "This file cannot be previewed."],
+    ["invalid_utf8", "notice", "This file cannot be previewed."],
+    ["file_too_large", "notice", "Text files larger than 1 MB cannot be previewed."],
+    ["not_found", "error", "This file could not be found."],
+    ["filesystem_error", "error", "Cannot open this file."],
+    [undefined, "error", "Cannot open this file."],
+  ];
+
+  for (const [code, status, text] of answers) {
+    const { owner } = retainingViewer({ status: "empty" });
+    const refused = Object.assign(new Error("repo/app.apk (4038244 bytes)"), { code });
+
+    owner.setReadFailure(presentation, refused);
+
+    assert.equal(owner.state.status, status, code);
+    assert.equal(owner.state.message ?? owner.state.error.message, text, code);
+    assert.equal(owner.state.presentation, presentation, "File details stays");
+  }
 });
 
 test("deactivation ends the wait and leaves the previous content shown", () => {

@@ -5,10 +5,11 @@
 //!
 //! Opening a file runs every check that does not need its contents and names
 //! the file's version, so a viewer that already shows that version need not
-//! read it again. An image, document or video can also be read one part at a
-//! time. An image can also come from a blob git keeps, named by its id, which
-//! is also its version. A text file can be read against a git base, which adds
-//! where its lines differ from that base.
+//! read it again. It also refuses text over the limit, reading only the file's
+//! beginning to tell whether it is text at all. An image, document or video can
+//! also be read one part at a time. An image can also come from a blob git
+//! keeps, named by its id, which is also its version. A text file can be read
+//! against a git base, which adds where its lines differ from that base.
 
 use std::{
     fs,
@@ -28,6 +29,9 @@ use crate::git;
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_DOCUMENT_BYTES: u64 = 100 * 1024 * 1024;
+/// How much of a file too large to show as text is read to tell whether it is
+/// text at all.
+const BINARY_CHECK_BYTES: u64 = 8 * 1024;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -113,7 +117,10 @@ impl RootedFs {
 
     pub fn open_text(&self, requested_path: &str) -> Result<OpenedText, FsError> {
         let resolved = self.resolve_existing(requested_path)?;
-        let opened = open_bounded(resolved, requested_path, MAX_FILE_BYTES)?;
+        let opened = open_regular(resolved, requested_path, MAX_FILE_BYTES)?;
+        if opened.over_limit() {
+            return Err(opened.refuse_large_text());
+        }
         Ok(OpenedText {
             opened,
             changes: None,
@@ -230,7 +237,7 @@ impl OpenedText {
 
     pub fn read(self) -> Result<FileResponse, FsError> {
         let file = self.opened.read()?;
-        if file.bytes.contains(&0) {
+        if looks_binary(&file.bytes) {
             return Err(FsError::BinaryFile {
                 path: file.requested_path,
             });
@@ -329,7 +336,7 @@ impl OpenedBlob {
     }
 }
 
-/// A file that passed every check but those on its contents, open for reading.
+/// A regular file open for reading, and the largest one its viewer takes.
 struct Opened {
     resolved: ResolvedPath,
     requested_path: String,
@@ -356,6 +363,44 @@ impl Opened {
             self.metadata.len(),
             since_epoch.as_nanos()
         ))
+    }
+
+    fn over_limit(&self) -> bool {
+        self.metadata.len() > self.limit
+    }
+
+    /// Why a file over the limit is not shown as text. A binary file is refused
+    /// at any size, so the file's beginning is checked for one before its size
+    /// is given as the reason.
+    fn refuse_large_text(mut self) -> FsError {
+        let mut beginning = Vec::with_capacity(BINARY_CHECK_BYTES as usize);
+        if let Err(source) = self
+            .file
+            .by_ref()
+            .take(BINARY_CHECK_BYTES)
+            .read_to_end(&mut beginning)
+        {
+            return FsError::Io {
+                action: "read file",
+                path: self.requested_path,
+                source,
+            };
+        }
+
+        if looks_binary(&beginning) {
+            return FsError::BinaryFile {
+                path: self.requested_path,
+            };
+        }
+        self.too_large()
+    }
+
+    fn too_large(self) -> FsError {
+        FsError::FileTooLarge {
+            path: self.requested_path,
+            size: self.metadata.len(),
+            limit: self.limit,
+        }
     }
 
     // The size is checked again after reading, because the file can grow after
@@ -423,9 +468,21 @@ impl Opened {
     }
 }
 
-// The file is checked before it is opened, so opening never waits on something
-// that is not a regular file and a file over the limit is never read.
 fn open_bounded(
+    resolved: ResolvedPath,
+    requested_path: &str,
+    limit: u64,
+) -> Result<Opened, FsError> {
+    let opened = open_regular(resolved, requested_path, limit)?;
+    if opened.over_limit() {
+        return Err(opened.too_large());
+    }
+    Ok(opened)
+}
+
+// The file is checked before it is opened, so opening never waits on something
+// that is not a regular file.
+fn open_regular(
     resolved: ResolvedPath,
     requested_path: &str,
     limit: u64,
@@ -448,14 +505,6 @@ fn open_bounded(
         });
     }
 
-    if metadata.len() > limit {
-        return Err(FsError::FileTooLarge {
-            path: requested_path.to_string(),
-            size: metadata.len(),
-            limit,
-        });
-    }
-
     let file = fs::File::open(&resolved.absolute).map_err(|source| FsError::Io {
         action: "open file",
         path: requested_path.to_string(),
@@ -469,6 +518,12 @@ fn open_bounded(
         file,
         limit,
     })
+}
+
+// Text in UTF-8 or a legacy encoding has no zero byte. UTF-16 text has them and
+// counts as binary.
+fn looks_binary(bytes: &[u8]) -> bool {
+    bytes.contains(&0)
 }
 
 fn display_name(resolved: &ResolvedPath) -> String {
@@ -697,6 +752,54 @@ mod tests {
         assert!(matches!(
             rooted.read_text("large.txt"),
             Err(FsError::FileTooLarge { .. })
+        ));
+    }
+
+    #[test]
+    fn a_large_file_is_binary_when_its_beginning_is() {
+        let temp = tempfile::tempdir().unwrap();
+        let large = MAX_FILE_BYTES as usize + 1;
+        let zero_at = |index: usize| {
+            let mut bytes = vec![b'a'; large];
+            bytes[index] = 0;
+            bytes
+        };
+        let checked = BINARY_CHECK_BYTES as usize;
+        fs::write(temp.path().join("app.apk"), zero_at(checked - 1)).unwrap();
+        fs::write(temp.path().join("late.log"), zero_at(checked)).unwrap();
+        let rooted = RootedFs::new(temp.path()).unwrap();
+
+        assert!(matches!(
+            rooted.read_text("app.apk"),
+            Err(FsError::BinaryFile { path }) if path == "app.apk"
+        ));
+        assert!(matches!(
+            rooted.read_text("late.log"),
+            Err(FsError::FileTooLarge { path, size, limit: MAX_FILE_BYTES })
+                if path == "late.log" && size == large as u64
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_large_file_that_cannot_be_opened_is_not_refused_for_its_size() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let private = temp.path().join("private.log");
+        sparse_file(&private, MAX_FILE_BYTES + 1);
+        fs::set_permissions(&private, fs::Permissions::from_mode(0o000)).unwrap();
+        let rooted = RootedFs::new(temp.path()).unwrap();
+
+        let result = rooted.read_text("private.log");
+
+        fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(
+            result,
+            Err(FsError::Io {
+                action: "open file",
+                ..
+            })
         ));
     }
 

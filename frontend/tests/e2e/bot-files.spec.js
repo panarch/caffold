@@ -542,7 +542,9 @@ test("Action Hints open the tab, file, representation, details and original down
   await expect(pane.locator("caffold-code-viewer")).toContainText("# Program");
 
   await activateActionHint(page, /data\.bin file$/);
-  await expect(pane.locator(".error-panel")).toContainText("Cannot open this file.");
+  await expect(pane.locator(".notice-panel")).toContainText("This file cannot be previewed.");
+  await expect(pane.getByRole("link", { name: "Download" }))
+    .toHaveAttribute("href", /\/api\/download\?path=.*data\.bin$/);
   await activateActionHintIntoPopover(page, "Show details for data.bin");
   const code = await popoverActionHintDialog(page)
     .getByRole("button", { name: / — Download$/ })
@@ -841,7 +843,7 @@ test("a deleted file leaves focus in its empty folder on Back", { tag: ["@server
 
   await rm(root + "/gone.txt");
   await row.click();
-  await expect(pane.locator(".error-panel")).toContainText("Cannot open this file.");
+  await expect(pane.locator(".error-panel")).toContainText("This file could not be found.");
 
   const folder = location(info).path + "/files";
   await notifyFolder(page, folder, "change", [folder + "/gone.txt"]);

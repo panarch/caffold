@@ -217,6 +217,50 @@ test("reads Source against the scope's base and a Markdown preview without one",
   ]);
 });
 
+test("a failed diff is shown as its own error, and a failed text read as why the file is not shown", async (t) => {
+  const previousFetch = globalThis.fetch;
+  const previousWindow = globalThis.window;
+  globalThis.window = { location: { origin: "http://caffold.test" } };
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: { code: "binary_file", message: "repo/app.apk" } }), { status: 415 });
+  t.after(() => {
+    globalThis.fetch = previousFetch;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+
+  const shown = [];
+  const owner = {
+    isConnected: true,
+    generation: 0,
+    shownStateKey: "working:app.apk:diff",
+    positions: new Map(),
+    pendingLines: new Map(),
+    rootPath: "repo",
+    worktreeRootPath: "repo",
+    viewer: {
+      setLoading() {},
+      setError: (presentation, error) => shown.push(["error", presentation.title, error.message]),
+      setReadFailure: (presentation, error) => shown.push(["read failure", presentation.title, error.code]),
+    },
+    diffPresentation: selectedFile.diffPresentation,
+    acceptsLoad: selectedFile.acceptsLoad,
+  };
+
+  owner.view = diffView("app.apk", async () => {
+    throw Object.assign(new Error("git diff failed"), { code: "not_found" });
+  });
+  await selectedFile.load.call(owner);
+  owner.view = { ...diffView("app.apk"), stateKey: "working:app.apk:source", representation: "source" };
+  await selectedFile.load.call(owner);
+
+  assert.deepEqual(shown, [
+    ["error", "app.apk", "git diff failed"],
+    ["read failure", "app.apk", "binary_file"],
+  ]);
+  assert.equal(owner.shownStateKey, "");
+});
+
 test("keeps the position of a view it leaves and carries the line to another representation", () => {
   const owner = {
     view: diffView("a.js"),

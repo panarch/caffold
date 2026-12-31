@@ -398,8 +398,8 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
       `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=ignored-output/${name}`,
     );
     const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
-    await expect(viewer.locator(".error-panel")).toContainText(
-      "binary-looking files are not supported",
+    await expect(viewer.locator(".notice-panel")).toContainText(
+      "This file cannot be previewed.",
     );
 
     await activateActionHintIntoPopover(page, `Show details for ${name}`);
@@ -419,6 +419,46 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
   }
 });
 
+test("offers a file no viewer shows as a Download and keeps the error for a file that cannot be read", { tag: "@server-changes" }, async ({
+  page,
+}, testInfo) => {
+  const folder = `ignored-output/unshown-${testInfo.testId}`;
+  const root = repositoryPath("frontend/tests/e2e/fixtures/home/src", folder);
+  const overLimit = 1024 * 1024 + 1;
+  const app = Buffer.alloc(overLimit, "a");
+  app.write("PK\x03\x04\x14\x00", "latin1");
+  await mkdir(root, { recursive: true });
+  await writeFile(`${root}/app.apk`, app);
+  await writeFile(`${root}/server.log`, "a".repeat(overLimit));
+  try {
+    const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
+    const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
+    const open = (name) =>
+      page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=${folder}/${name}`);
+
+    await open("app.apk");
+    await expect(viewer.locator(".viewer-notice-content p")).toHaveText("This file cannot be previewed.");
+    await expect(viewer.locator(".file-details-button")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await activateActionHint(page, "Download");
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe("app.apk");
+    expect(await readFile(await saved.path())).toEqual(app);
+
+    await open("server.log");
+    await expect(viewer.locator(".viewer-notice-content p")).toHaveText(
+      "Text files larger than 1 MB cannot be previewed.",
+    );
+    await expect(viewer.getByRole("link", { name: "Download" })).toBeVisible();
+
+    await open("missing.log");
+    await expect(viewer.locator(".error-panel .surface-message")).toHaveText("This file could not be found.");
+    await expect(viewer.getByRole("link", { name: "Download" })).toHaveCount(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("File details reads when a previewed or unreadable file changed from the server, without the file list", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -428,7 +468,7 @@ test("File details reads when a previewed or unreadable file changed from the se
   const files = [
     { name: `modified-${suffix}.png`, query: "view=preview", ready: (viewer) => viewer.locator("img.image-preview") },
     { name: `modified-${suffix}.pdf`, query: "view=preview", ready: (viewer) => viewer.locator("caffold-pdf-viewer") },
-    { name: `ignored-output/modified-${suffix}.bin`, query: "view=source", ready: (viewer) => viewer.locator(".error-panel") },
+    { name: `ignored-output/modified-${suffix}.bin`, query: "view=source", ready: (viewer) => viewer.locator(".notice-panel") },
   ];
   const paths = files.map(({ name }) => repositoryPath("frontend/tests/e2e/fixtures/home/src", name));
   await copyFile(repositoryPath("frontend/assets/icons/favicon-32.png"), paths[0]);
