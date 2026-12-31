@@ -541,17 +541,41 @@ mod tests {
 
     #[tokio::test]
     async fn opening_excerpt_interleaves_retained_speech_with_only_this_bots_direct_chat() {
+        let (_dir, state, client, id) =
+            start_call_with_history(Provider::Google, None, "before").await;
+        let runtime = &state.task_runtime;
+
+        let excerpt = context::recent(runtime, &id, &client.driver()).await;
+        assert_eq!(
+            context::labeled(&excerpt),
+            "[Chat / User] before
+[Chat / Bot] answer
+[Call / User] spoken
+[Call / Bot] same
+[Chat / User] after"
+        );
+        runtime.finish_call(&id, None).await.unwrap();
+    }
+
+    pub(super) async fn start_call_with_history(
+        provider: Provider,
+        endpoint: Option<String>,
+        message: &str,
+    ) -> (tempfile::TempDir, TaskState, CodexThreadClient, String) {
+        use transcript::{Fragment, Speaker};
+
         let history = json!({"data":[
             {"id":"next","status":"completed","startedAt":3,"items":[
                 {"id":"u","type":"userMessage","content":[{"type":"text","text":"after"}]},
                 {"id":"ack","type":"agentMessage","text":"[ACK]"}
             ]},
             {"id":"first","status":"completed","startedAt":1,"items":[
-                {"id":"u","type":"userMessage","content":[{"type":"text","text":"before"}]},
+                {"id":"u","type":"userMessage","content":[{"type":"text","text":message}]},
+                {"id":"p","type":"agentMessage","text":"private","phase":"commentary"},
                 {"id":"a","type":"agentMessage","text":"answer"}
             ]}
         ],"nextCursor":null});
-        let (_dir, state, client, bot) = call_fixture_with(vec![
+        let (dir, mut state, client, bot) = call_fixture_with(vec![
             MockCodexResponse::ok(
                 "turn/start",
                 json!({"turn":{"id":"prepare","status":"inProgress","items":[]}}),
@@ -559,7 +583,8 @@ mod tests {
             MockCodexResponse::ok("thread/turns/list", history),
         ])
         .await;
-        let runtime = &state.task_runtime;
+        let runtime = &mut state.task_runtime;
+
         for (owner, words) in [(bot.clone(), "same"), ("second".to_owned(), "private")] {
             let mut old = example_call();
             old.bot_id = owner.clone();
@@ -582,14 +607,16 @@ mod tests {
                 .unwrap();
             let mut transcript =
                 Transcript::create(&runtime.calls.root, &old, "Planning", 2000).unwrap();
-            let driver::Event::Speech(part) =
-                transcript::Fragment::delta(transcript::Speaker::Bot, &json!(words), None)
-            else {
-                unreachable!()
-            };
-            transcript.update(part).unwrap();
+            for (speaker, text) in [(Speaker::User, "spoken"), (Speaker::Bot, words)] {
+                let driver::Event::Speech(part) = Fragment::delta(speaker, &json!(text), None)
+                else {
+                    unreachable!()
+                };
+                transcript.update(part).unwrap();
+            }
         }
-        let provider = Provider::Google;
+
+        runtime.calls.mock_endpoint = endpoint;
         runtime
             .calls
             .configure(None, Some(provider), Some("test".into()))
@@ -601,17 +628,13 @@ mod tests {
                 Choice {
                     provider,
                     model: provider.model().into(),
-                    voice: "Puck".into(),
+                    voice: provider.default_voice().into(),
                 },
             )
             .await
             .unwrap();
-        let id = dial["active"]["callId"].as_str().unwrap();
-        assert_eq!(
-            context::recent(runtime, id, &client.driver()).await,
-            "[Chat / User] before\n[Chat / Bot] answer\n[Call / Bot] same\n[Chat / User] after"
-        );
-        runtime.finish_call(id, None).await.unwrap();
+        let id = dial["active"]["callId"].as_str().unwrap().to_owned();
+        (dir, state, client, id)
     }
 
     #[tokio::test]
@@ -1023,7 +1046,7 @@ mod tests {
         .unwrap();
         let excerpt = context::recent(runtime, id, &morning.driver()).await;
         assert_eq!(
-            excerpt,
+            context::labeled(&excerpt),
             "[Call / User] Ask Docs and Mobile, then let's discuss the calendar."
         );
         let recent = runtime

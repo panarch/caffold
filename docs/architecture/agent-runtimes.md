@@ -1613,9 +1613,17 @@ connection and requests background from the Bot in parallel.
 The server reads recent direct messages from the Bot's conversation and
 utterances from its retained call transcripts. It orders chat by turn start
 and item order, and speech by connection time plus utterance offset.
-It takes the newest 6,144 UTF-8 bytes including source and speaker labels,
-then supplies them in conversation order. Slow or missing history can leave
-a partial or empty excerpt. Changing voice services preserves continuity.
+It selects up to 6,144 UTF-8 bytes of the most recent exchanges, counting
+source and speaker labels and line separators, then restores conversation
+order. Slow or missing history can leave a partial or empty excerpt.
+Changing voice services preserves continuity.
+
+Google and OpenAI receive the labeled excerpt. The Muse Realtime Voice
+driver sends the excerpt once in `session.preseeded_history` in the opening
+frame. Each item carries the utterance text and the speaker's role (`user`
+for the caller, `assistant` for the Bot). The driver splits long utterances
+at UTF-8 character boundaries into items of at most 1,024 bytes with the
+same role. It omits the field when there is no text to send.
 
 The Bot can call `submit_call_context` once during connection or conversation
 with up to 6,144 additional UTF-8 bytes. The driver sends background without

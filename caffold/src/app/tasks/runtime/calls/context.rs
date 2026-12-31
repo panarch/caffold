@@ -12,17 +12,23 @@ use tokio::time::{Duration, timeout};
 pub(super) const LIMIT: usize = 6_144;
 const PAGE: usize = 16;
 
-struct Entry {
+pub(super) struct Entry {
     at: u128,
-    label: &'static str,
-    text: String,
+    source: Source,
+    pub(super) speaker: Speaker,
+    pub(super) text: String,
 }
 
-pub(super) async fn recent(runtime: &TaskRuntime, id: &str, driver: &Driver) -> String {
+enum Source {
+    Chat,
+    Call,
+}
+
+pub(super) async fn recent(runtime: &TaskRuntime, id: &str, driver: &Driver) -> Vec<Entry> {
     let (bot, task) = {
         let slot = runtime.calls.active.lock().await;
         let Some(call) = slot.as_ref().filter(|c| c.row.call_id == id) else {
-            return String::new();
+            return Vec::new();
         };
         (call.row.bot_id.clone(), call.task.clone())
     };
@@ -51,10 +57,8 @@ pub(super) async fn recent(runtime: &TaskRuntime, id: &str, driver: &Driver) -> 
                     size += line.text.len();
                     entries.push(Entry {
                         at: (at as u128).saturating_add(line.offset_ms),
-                        label: match line.speaker {
-                            Speaker::User => "[Call / User] ",
-                            Speaker::Bot => "[Call / Bot] ",
-                        },
+                        source: Source::Call,
+                        speaker: line.speaker,
                         text: line.text,
                     });
                     if size >= LIMIT {
@@ -115,7 +119,7 @@ fn direct_chat(turn: Turn) -> Vec<Entry> {
     let mut direct = false;
     let mut entries = Vec::new();
     for item in turn.items {
-        let (label, text) = match &item.kind {
+        let (speaker, text) = match &item.kind {
             ItemKind::UserMessage { text, .. } => {
                 let body = strip_ambient_browser_context(text).trim();
                 direct = SentPrompt::read(text).is_none() && SentPrompt::read(body).is_none();
@@ -128,19 +132,20 @@ fn direct_chat(turn: Turn) -> Vec<Entry> {
                     None if body.contains("\n- .caffold/uploads/") => "",
                     _ => body,
                 };
-                ("[Chat / User] ", text)
+                (Speaker::User, text)
             }
             ItemKind::AssistantMessage { text, phase, .. }
                 if direct && *phase != Some(MessagePhase::Progress) && text.trim() != "[ACK]" =>
             {
-                ("[Chat / Bot] ", text.trim())
+                (Speaker::Bot, text.trim())
             }
             _ => continue,
         };
         if !text.is_empty() {
             entries.push(Entry {
                 at,
-                label,
+                source: Source::Chat,
+                speaker,
                 text: text.to_owned(),
             });
         }
@@ -148,71 +153,184 @@ fn direct_chat(turn: Turn) -> Vec<Entry> {
     entries
 }
 
-fn excerpt(mut entries: Vec<Entry>) -> String {
+fn excerpt(mut entries: Vec<Entry>) -> Vec<Entry> {
     // Both histories arrive newest first. Stable sorting preserves order inside a turn.
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.at));
     let mut left = LIMIT;
     let mut lines = Vec::new();
-    for Entry { label, text, .. } in entries {
-        let Some(room) = left.checked_sub(label.len() + usize::from(!lines.is_empty())) else {
+    for mut entry in entries {
+        // Charge every provider for the same labels and separators, even with native roles.
+        let cost = entry.label().len() + usize::from(!lines.is_empty());
+        let Some(room) = left.checked_sub(cost) else {
             break;
         };
-        let start = text.ceil_char_boundary(text.len().saturating_sub(room));
-        if text.is_empty() {
+        if entry.text.is_empty() {
             continue;
         }
-        if start == text.len() {
+        if entry.text.len() > room {
+            let start = entry.text.ceil_char_boundary(entry.text.len() - room);
+            if start < entry.text.len() {
+                entry.text = entry.text[start..].to_owned();
+                lines.push(entry);
+            }
             break;
         }
-        lines.push(format!("{label}{}", &text[start..]));
-        left = room - (text.len() - start);
-        if start != 0 {
-            break;
-        }
+        left = room - entry.text.len();
+        lines.push(entry);
     }
     lines.reverse();
-    lines.join("\n")
+    lines
+}
+
+pub(super) fn labeled(entries: &[Entry]) -> String {
+    entries
+        .iter()
+        .map(|entry| format!("{}{}", entry.label(), entry.text))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+impl Entry {
+    fn label(&self) -> &'static str {
+        match (&self.source, self.speaker) {
+            (Source::Chat, Speaker::User) => "[Chat / User] ",
+            (Source::Chat, Speaker::Bot) => "[Chat / Bot] ",
+            (Source::Call, Speaker::User) => "[Call / User] ",
+            (Source::Call, Speaker::Bot) => "[Call / Bot] ",
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn chat(speaker: Speaker, text: &str) -> Self {
+        Self {
+            at: 0,
+            source: Source::Chat,
+            speaker,
+            text: text.into(),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn another_call_id_cannot_read_the_active_bots_history() {
+        use super::super::{Provider, tests::start_call_with_history};
+
+        let (_dir, state, client, id) =
+            start_call_with_history(Provider::Google, None, "private").await;
+        let runtime = &state.task_runtime;
+
+        assert!(recent(runtime, "other", &client.driver()).await.is_empty());
+        assert!(
+            !client
+                .mock_requests()
+                .await
+                .iter()
+                .any(|(method, _)| method == "thread/turns/list")
+        );
+        runtime.finish_call(&id, None).await.unwrap();
+    }
+
+    #[test]
+    fn background_task_messages_are_not_direct_chat() {
+        use crate::agent::{ActivityStatus, ConversationItem, TurnStatus};
+
+        let turn = Turn {
+            id: "background".into(),
+            origin: TurnOrigin::BackgroundTask(Default::default()),
+            status: TurnStatus::Completed,
+            started_at_ms: Some(10),
+            completed_at_ms: Some(20),
+            items: vec![ConversationItem {
+                id: "report".into(),
+                observed_at_ms: None,
+                status: ActivityStatus::Completed,
+                kind: ItemKind::UserMessage {
+                    text: "private report".into(),
+                    content: vec![],
+                },
+            }],
+        };
+        assert!(direct_chat(turn).is_empty());
+    }
+
     #[test]
     fn newest_first_budget_preserves_chronology_speaker_and_utf8() {
-        assert_eq!(excerpt(vec![]), "");
+        assert!(excerpt(vec![]).is_empty());
         let result = excerpt(vec![
             Entry {
                 at: 40,
-                label: "[Chat / Bot] ",
+                source: Source::Chat,
+                speaker: Speaker::Bot,
                 text: "ok".into(),
             },
             Entry {
                 at: 40,
-                label: "[Chat / User] ",
+                source: Source::Chat,
+                speaker: Speaker::User,
                 text: "진행하자".into(),
             },
             Entry {
                 at: 10,
-                label: "[Chat / User] ",
+                source: Source::Chat,
+                speaker: Speaker::User,
                 text: "old".into(),
             },
             Entry {
                 at: 45,
-                label: "[Call / Bot] ",
+                source: Source::Call,
+                speaker: Speaker::Bot,
                 text: "done".into(),
             },
             Entry {
                 at: 25,
-                label: "[Call / User] ",
+                source: Source::Call,
+                speaker: Speaker::User,
                 text: "가🎤".repeat(1000),
             },
         ]);
+        assert_eq!(result.len(), 4);
+        assert_eq!(result[0].speaker, Speaker::User);
+        let result = labeled(&result);
         assert!((LIMIT - 3..=LIMIT).contains(&result.len()));
         assert!(result.starts_with("[Call / User] "));
         assert!(!result.contains("old"));
         assert!(
             result.ends_with("가🎤\n[Chat / User] 진행하자\n[Chat / Bot] ok\n[Call / Bot] done")
         );
+    }
+
+    #[test]
+    fn empty_text_costs_nothing_and_an_exact_fit_excludes_older_speech() {
+        let newest = "x".repeat(LIMIT - "[Chat / User] ".len());
+        let result = excerpt(vec![
+            Entry::chat(Speaker::Bot, ""),
+            Entry::chat(Speaker::User, &newest),
+            Entry::chat(Speaker::Bot, "older"),
+        ]);
+        assert_eq!(labeled(&result), format!("[Chat / User] {newest}"));
+    }
+
+    #[test]
+    fn an_incomplete_oldest_character_never_leaves_an_empty_speaker() {
+        let newest = "x".repeat(LIMIT - "[Chat / User] \n[Call / Bot] ".len() - 3);
+        let result = excerpt(vec![
+            Entry {
+                at: 2,
+                source: Source::Call,
+                speaker: Speaker::Bot,
+                text: newest.clone(),
+            },
+            Entry {
+                at: 1,
+                source: Source::Chat,
+                speaker: Speaker::User,
+                text: "🎤".into(),
+            },
+        ]);
+        assert_eq!(labeled(&result), format!("[Call / Bot] {newest}"));
     }
 }

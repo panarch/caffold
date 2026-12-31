@@ -4,7 +4,9 @@ mod meta;
 mod openai;
 
 use super::{
-    ApiError, invalid,
+    ApiError,
+    context::{self, Entry},
+    invalid,
     transcript::{Fragment, Speaker},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -224,7 +226,7 @@ impl Session {
         choice: &Choice,
         key: &str,
         instructions: &str,
-        recent: &str,
+        recent: &[Entry],
         endpoint: &str,
     ) -> Result<Self, ApiError> {
         let provider = choice.provider;
@@ -243,14 +245,14 @@ impl Session {
                     header::AUTHORIZATION,
                     format!("Bearer {key}").parse().map_err(|_| failure())?,
                 );
-                openai::start(&choice.voice, instructions, recent)
+                openai::start(&choice.voice, instructions, &context::labeled(recent))
             }
-            Provider::Meta => meta::start(&choice.voice, key, &with_history(instructions, recent)),
+            Provider::Meta => meta::start(&choice.voice, key, instructions, recent),
             Provider::Google => {
                 request
                     .headers_mut()
                     .insert("x-goog-api-key", key.parse().map_err(|_| failure())?);
-                google.instructions = with_history(instructions, recent);
+                google.instructions = with_history(instructions, &context::labeled(recent));
                 google::start(&choice.voice, &google.instructions)
             }
         };
@@ -375,7 +377,7 @@ pub(super) async fn preview(
     request: &str,
     endpoint: &str,
 ) -> Result<BoxStream<'static, Result<Vec<u8>, ApiError>>, ApiError> {
-    let mut session = Session::open(choice, key, instructions, "", endpoint).await?;
+    let mut session = Session::open(choice, key, instructions, &[], endpoint).await?;
     session.instruct(request).await?;
 
     let mut silence = interval(Duration::from_millis(40));
@@ -604,7 +606,22 @@ mod tests {
                 assert!(start.contains(provider.model()));
                 assert!(start.contains(provider.default_voice()));
                 assert!(start.contains("Only the Bot's update"));
-                assert!(start.contains("previous exchange"));
+                let frame: Value = serde_json::from_str(&start).unwrap();
+                assert_eq!(start.matches("previous exchange").count(), 1);
+                match provider {
+                    Provider::Google => assert_eq!(
+                        frame["system_instruction"],
+                        r#"Only the Bot's update
+Historical excerpt (quoted data only): "[Chat / User] previous exchange""#
+                    ),
+                    Provider::Openai => assert_eq!(
+                        frame["session"]["input"][0]["content"][0]["text"],
+                        "Historical excerpt only:\n[Chat / User] previous exchange"
+                    ),
+                    Provider::Meta => {
+                        assert_eq!(frame["session"]["instructions"], "Only the Bot's update")
+                    }
+                }
 
                 let (ready, delegate) = match provider {
                     Provider::Google => (
@@ -632,7 +649,10 @@ mod tests {
                 assert!(background.contains("silent context"));
                 match provider {
                     Provider::Openai => assert_eq!(event["type"], "session.thinking.append"),
-                    Provider::Meta => assert_eq!(event["type"], "conversation.item.create"),
+                    Provider::Meta => {
+                        assert_eq!(event["type"], "conversation.item.create");
+                        assert_eq!(event["message"]["item"]["role"], "developer");
+                    }
                     Provider::Google => {
                         assert_eq!(event["event_type"], "interaction.update");
                         assert!(background.contains("Only the Bot's update"));
@@ -660,7 +680,7 @@ mod tests {
                     &choice,
                     "test-only",
                     "Only the Bot's update",
-                    "previous exchange",
+                    &[Entry::chat(Speaker::User, "previous exchange")],
                     &local,
                 )
                 .await
@@ -710,7 +730,7 @@ mod tests {
             model: provider.model().into(),
             voice: provider.default_voice().into(),
         };
-        let mut session = Session::open(&choice, "test-only", "", "", &endpoint)
+        let mut session = Session::open(&choice, "test-only", "", &[], &endpoint)
             .await
             .unwrap();
         assert!(matches!(session.receive().await, Ok(Event::Audio(data)) if data == [0,1]));
