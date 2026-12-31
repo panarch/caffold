@@ -293,6 +293,10 @@ mod tests {
 
     #[tokio::test]
     async fn explains_an_answer_that_did_not_name_a_stable_release() {
+        // If this 403 emits the first warning without a subscriber, tracing can
+        // cache the callsite as disabled for the parallel log tests too.
+        let _capture = capture_log();
+
         for (status, body, expected) in [
             (
                 StatusCode::FORBIDDEN,
