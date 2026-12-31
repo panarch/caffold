@@ -15,10 +15,12 @@ import {
 } from "../action-hints.js";
 import {
   documentUrl,
+  downloadUrl,
   type GitDiffVersions,
   type GitFileVersion,
   gitBlobUrl,
   imageUrl,
+  type TaskResponseError,
 } from "../api.js";
 import {
   KeyboardContexts,
@@ -300,7 +302,7 @@ type ViewerState =
       message: string;
       actionLabel: string;
       action: string;
-      title: string;
+      presentation: ViewerPresentation;
     }
   | {
       status: "file";
@@ -470,12 +472,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       `;
     }
 
-    let presentation: ViewerPresentation | null = null;
-    if (state.status === "notice") {
-      presentation = { title: state.title };
-    } else if (state.status !== "empty") {
-      presentation = state.presentation;
-    }
+    const presentation = state.status === "empty" ? null : state.presentation;
     // While shown content waits for the next file, the header names that
     // file. File details follows that name. The line counts leave with
     // the content they count.
@@ -681,11 +678,41 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         panelClass = "viewer-panel error-panel";
         body = html`<p class="surface-message">${state.error.message}</p>`;
         break;
-      case "notice":
-        panelClass = state.title
+      case "notice": {
+        const { title, details } = state.presentation;
+        let noticeAction: TemplateResult | typeof nothing = nothing;
+        if (details?.downloadPath) {
+          noticeAction = html`<a
+            ${this.hints.link({
+              id: "notice:download",
+              label: translate(copy.download),
+              action: ACTION_HINT_ACTION.LINK_OPEN,
+            })}
+            class="task-secondary-button"
+            href=${downloadUrl(details.downloadPath)}
+            download=${details.name}
+          >${inlineIcon("Download", "", "task-action-icon")}${translate(copy.download)}</a>`;
+        } else if (state.actionLabel && state.action) {
+          noticeAction = html`<button
+            ${this.hints.button({
+              id: `notice:${state.action}`,
+              label: state.actionLabel,
+              role: "notice",
+              when:
+                state.action === "view-source" ||
+                state.action === "view-preview",
+            })}
+            type="button"
+            class="task-secondary-button"
+            data-action=${state.action}
+            @click=${this.chooseNoticeAction}
+          >${NOTICE_ACTION_ICONS[state.action] ? inlineIcon(NOTICE_ACTION_ICONS[state.action], "", "task-action-icon") : nothing}${state.actionLabel}</button>`;
+        }
+
+        panelClass = title
           ? "viewer-panel notice-panel"
           : "viewer-panel notice-panel empty-panel";
-        headerShown = Boolean(state.title) || offersChange;
+        headerShown = Boolean(title) || offersChange;
         body = html`
           <div
             ${drawn(this.noticeContent)}
@@ -693,35 +720,19 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               id: "notice:scroll",
               label: (name) =>
                 translate(copy.titleNotice, {
-                  title: directionalValue(state.title || name),
+                  title: directionalValue(title || name),
                 }),
               clipRoots: () => [this, this.noticeContent.value],
             })}
             class="viewer-notice-content"
           >
             <p>${state.message}</p>
-            ${
-              state.actionLabel && state.action
-                ? html`<button
-                    ${this.hints.button({
-                      id: `notice:${state.action}`,
-                      label: state.actionLabel,
-                      role: "notice",
-                      when:
-                        state.action === "view-source" ||
-                        state.action === "view-preview",
-                    })}
-                    type="button"
-                    class="task-secondary-button"
-                    data-action=${state.action}
-                    @click=${this.chooseNoticeAction}
-                  >${NOTICE_ACTION_ICONS[state.action] ? inlineIcon(NOTICE_ACTION_ICONS[state.action], "", "task-action-icon") : nothing}${state.actionLabel}</button>`
-                : nothing
-            }
+            ${noticeAction}
           </div>
-          ${state.title ? adjacentFiles : nothing}
+          ${title ? adjacentFiles : nothing}
         `;
         break;
+      }
       case "diff":
         panelClass = "viewer-panel file-panel diff-panel";
         body = html`<caffold-diff-viewer
@@ -1068,9 +1079,16 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.show();
   }
 
+  // A notice about a file gives its name as `title`, or its `presentation` to
+  // keep File details and offer Download.
   setNotice(
     message: string | (() => string),
-    options: { actionLabel?: string; action?: string; title?: string } = {},
+    options: {
+      actionLabel?: string;
+      action?: string;
+      title?: string;
+      presentation?: ViewerPresentation;
+    } = {},
   ) {
     this.cancelRetainedContent();
     this.state = {
@@ -1082,9 +1100,33 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         return options.actionLabel ?? "";
       },
       action: options.action ?? "",
-      title: options.title ?? "",
+      presentation: options.presentation ?? { title: options.title ?? "" },
     };
     this.show();
+  }
+
+  // Shows why a text read failed. Nothing is wrong with a file that is not text
+  // or is too large, so it gets a notice; a file that is missing or could not be
+  // read gets an error.
+  setReadFailure(presentation: ViewerPresentation, error: unknown) {
+    switch ((error as TaskResponseError | null)?.code) {
+      case "binary_file":
+      case "invalid_utf8":
+        this.setNotice(() => translate(copy.fileCannotBePreviewed), {
+          presentation,
+        });
+        return;
+      case "file_too_large":
+        this.setNotice(() => translate(copy.largeTextCannotBePreviewed), {
+          presentation,
+        });
+        return;
+      case "not_found":
+        this.setError(presentation, localizedError(copy.fileNotFound));
+        return;
+      default:
+        this.setError(presentation, localizedError(copy.cannotOpenFile));
+    }
   }
 
   setError(presentation: ViewerPresentation | null, error: Error) {

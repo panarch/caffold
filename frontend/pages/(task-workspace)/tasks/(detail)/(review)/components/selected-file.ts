@@ -323,9 +323,14 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
         this.restorePosition(stateKey, saved);
       }
     } catch (error) {
-      if (this.acceptsLoad(generation, logicalPath)) {
-        this.shownStateKey = "";
+      if (!this.acceptsLoad(generation, logicalPath)) {
+        return;
+      }
+      this.shownStateKey = "";
+      if (content.kind === "diff") {
         viewer.setError(presentation, error as Error);
+      } else {
+        viewer.setReadFailure(presentation, error);
       }
     }
   }

@@ -477,9 +477,8 @@ export class CaffoldBotFiles extends CaffoldElement {
       } else {
         viewer.setFile(content, options);
       }
-    } catch {
-      if (!request.signal.aborted)
-        viewer.setError(presentation, localizedError(copy.fileError));
+    } catch (error) {
+      if (!request.signal.aborted) viewer.setReadFailure(presentation, error);
     } finally {
       if (this.textRequest === request) this.textRequest = undefined;
     }
