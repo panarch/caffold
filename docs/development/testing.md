@@ -122,7 +122,7 @@ usage, and the opt-in live check above. `cargo test` from the repository root
 covers every member, so neither needs its own job.
 
 Code for one operating system compiles only there. The macOS update procedure
-and its tests build on a Mac, where the macOS release job and local runs test
+and its tests build on a Mac, where the macOS checks and local runs test
 them; the Linux update procedure and its tests build on Linux, where Rust
 Checks test them.
 
@@ -159,26 +159,18 @@ When a pull request from the same repository closes with or without a merge,
 [`cleanup-closed-pr-caches.yml`](../../.github/workflows/cleanup-closed-pr-caches.yml)
 deletes only caches scoped to `refs/pull/<number>/merge`. The job skips forks.
 
-After all shared checks pass, `.github/workflows/macos-release.yml` prepares
-the release in one macOS job. For a new release or release candidate it bumps
-the version. Stable releases also finalize the reviewed notes and rerun the
-documentation contracts after staging the new files. The job creates one
-local commit, then runs Swift application tests, Rust
-tests and lints, and the arm64 package build and verification. It uploads the
-package before pushing the verified release commit, or only its tag for a
-release candidate. Browser and other Ubuntu checks therefore run before the
-version bump; macOS checks and packaging verify the final version.
-`.github/workflows/linux-release.yml` then builds and verifies that release
-commit for x86_64 and aarch64 in `manylinux_2_28` containers. It also runs on
-a pull request that changes Linux packaging, the Cargo manifests or lockfile,
-the backend's build script, or the Rust toolchain, because those can change
-what the binaries ask of a Linux system.
+After all shared checks pass, Release prepares the source. Stable
+releases finalize the reviewed notes and rerun the documentation contracts
+against the staged version. The platform workflows then run four jobs on
+the selected commit in parallel. `macos-release.yml` separates Swift and Rust
+checks from arm64 packaging. `linux-release.yml` builds and verifies x86_64
+and aarch64 archives in separate `manylinux_2_28` containers.
 
-The macOS workflow can also be dispatched manually from `main` to verify and
-package that commit. Standalone runs, release `dry-run`, and `resume` do not
-bump or push the version. Stable releases and `resume` also verify the
-website input in the macOS job. The Release entrypoint publishes to GitHub,
-Homebrew and the website in order. A contract follows reusable
+The [release workflow](../operations/release.md#github-workflow) requires
+all four jobs to succeed before it pushes the version commit or candidate
+tag. The repository tooling tests use temporary Git repositories to exercise
+source transfer, the push checks and recovery. Both platform workflows also
+support manual verification without publication. A contract follows reusable
 workflow calls to ensure every suite still runs where it can run.
 
 Focused Node unit tests live beside their owning frontend module as

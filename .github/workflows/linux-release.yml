@@ -3,8 +3,11 @@ name: Linux Release
 on:
   workflow_call:
     inputs:
+      action:
+        type: string
+        required: true
       release_sha:
-        description: The release commit the macOS job verified and pushed.
+        description: The commit selected during release preparation.
         type: string
         required: true
   # A change to the packaging, the dependencies, or the toolchain can change
@@ -51,7 +54,8 @@ jobs:
       - name: Check out the release source
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_sha || github.sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.action && '0' || '1' }}
           persist-credentials: false
 
       # The checkout belongs to the runner's user, not to the container's
@@ -59,6 +63,13 @@ jobs:
       # The build asks Git for the commit its build ID names.
       - name: Trust the checkout for Git
         run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+
+      - name: Select the release source
+        if: inputs.action != ''
+        uses: ./.github/actions/select-release-source
+        with:
+          action: ${{ inputs.action }}
+          release_sha: ${{ inputs.release_sha }}
 
       - name: Install Rust 1.97
         run: |
@@ -101,10 +112,19 @@ jobs:
           OPENSSL_LIB_DIR: /usr/lib64/openssl3
         run: distribution/linux/package archive
 
+      - name: Check the verified source
+        if: inputs.action != ''
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "${RELEASE_SHA}"
+          changes="$(git status --porcelain)"
+          test -z "${changes}"
+
       - name: Upload the verified Linux artifact
         uses: actions/upload-artifact@v7
         with:
-          name: caffold-linux-${{ matrix.arch }}-v${{ steps.metadata.outputs.version }}
+          name: caffold-linux-${{ matrix.arch }}-${{ inputs.release_sha || format('v{0}', steps.metadata.outputs.version) }}
           path: |
             target/caffold-linux/${{ steps.metadata.outputs.archive }}
             target/caffold-linux/${{ steps.metadata.outputs.checksum }}

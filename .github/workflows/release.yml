@@ -51,7 +51,8 @@ jobs:
   rust:
     uses: ./.github/workflows/rust-checks.yml
 
-  macos:
+  prepare:
+    name: Prepare the release source
     needs:
       - localization
       - frontend
@@ -61,24 +62,170 @@ jobs:
       - linux_packaging
       - browser
       - rust
-    permissions:
-      contents: write
+    runs-on: macos-26
+    timeout-minutes: 15
+    outputs:
+      release_sha: ${{ steps.source.outputs.release_sha }}
+      version: ${{ steps.metadata.outputs.version }}
+      archive: ${{ steps.metadata.outputs.archive }}
+      checksum: ${{ steps.metadata.outputs.checksum }}
+      website_artifact: ${{ steps.website.outputs.artifact }}
+
+    steps:
+      - name: Require main
+        env:
+          SELECTED_REF: ${{ github.ref }}
+          RELEASE_ACTION: ${{ inputs.action }}
+        run: |
+          if [[ "${SELECTED_REF}" != "refs/heads/main" ]]; then
+            echo "Releases must be dispatched from main." >&2
+            exit 1
+          fi
+          case "${RELEASE_ACTION}" in
+            dry-run|resume|release-patch|release-minor|release-major|rc-patch|rc-minor|rc-major) ;;
+            *) echo "Unknown release action: ${RELEASE_ACTION}." >&2; exit 1 ;;
+          esac
+
+      - name: Check out the requested source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Install Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Prepare the local release branch
+        env:
+          RELEASE_ACTION: ${{ inputs.action }}
+          REQUESTED_SHA: ${{ github.sha }}
+        run: |
+          git fetch origin main
+          if [[ "$(git rev-parse origin/main)" != "${REQUESTED_SHA}" ]]; then
+            echo "main changed after this workflow was dispatched; run it again." >&2
+            exit 1
+          fi
+          # Keep the dispatch action available when resume checks out an older release.
+          mkdir -p target/prepare-website
+          cp .github/actions/prepare-website/action.yml target/prepare-website/
+          if [[ "${RELEASE_ACTION}" == resume ]]; then
+            REQUESTED_SHA="$(node distribution/site/release.mjs resume-sha)"
+          fi
+          git checkout -B main "${REQUESTED_SHA}"
+
+      - name: Bump the release version locally
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        id: bump
+        env:
+          RELEASE_ACTION: ${{ inputs.action }}
+        run: |
+          args=("${RELEASE_ACTION#*-}")
+          if [[ "${RELEASE_ACTION}" == rc-* ]]; then
+            args+=(--rc)
+          fi
+          node scripts/bump-release-version.mjs "${args[@]}" >>"${GITHUB_OUTPUT}"
+
+      - name: Finalize the reviewed release notes
+        if: startsWith(inputs.action, 'release-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
+          RELEASE_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          if [[ "${latest}" != "v${PREVIOUS_VERSION}" ]]; then
+            echo "Expected v${PREVIOUS_VERSION} as the latest stable release, found ${latest}." >&2
+            exit 1
+          fi
+          node scripts/prepare-release-notes.mjs finalize "${PREVIOUS_VERSION}" "${RELEASE_VERSION}"
+
+      - name: Commit the release version locally
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        shell: bash
+        env:
+          RELEASE_ACTION: ${{ inputs.action }}
+          RELEASE_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          files=(Cargo.lock caffold/Cargo.toml frontend/package.json)
+          if [[ "${RELEASE_ACTION}" == release-* ]]; then
+            files+=(docs/README.md docs/releases/next.md "docs/releases/v${RELEASE_VERSION}.md")
+          fi
+          git add -- "${files[@]}"
+          # Count a rename as a deletion and an addition, even for very short notes.
+          staged="$(git diff --cached --no-renames --name-only | LC_ALL=C sort)"
+          allowed="$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)"
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [[ "${staged}" != "${allowed}" || -n "${untracked}" ]] || ! git diff --quiet; then
+            echo "Unexpected release changes:" >&2
+            git status --short >&2
+            exit 1
+          fi
+          git diff --cached --check
+          if [[ "${RELEASE_ACTION}" == release-* ]]; then
+            # Local link checks enumerate tracked Markdown through the index.
+            node --test docs/tests/*.test.mjs
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release v${RELEASE_VERSION}"
+
+      - name: Record the release source
+        id: source
+        run: |
+          changes="$(git status --porcelain)"
+          test -z "${changes}"
+          sha="$(git rev-parse HEAD)"
+          echo "release_sha=${sha}" >>"${GITHUB_OUTPUT}"
+
+      - name: Read release metadata
+        id: metadata
+        run: desktop/macos/package-app metadata >>"${GITHUB_OUTPUT}"
+
+      - name: Prepare the website
+        if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
+        id: website
+        uses: ./target/prepare-website
+        with:
+          version: ${{ steps.metadata.outputs.version }}
+          token: ${{ secrets.WEBSITE_READ_TOKEN }}
+
+      - name: Bundle the unpublished release commit
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        run: |
+          git bundle create "${RUNNER_TEMP}/release.bundle" HEAD ^"${GITHUB_SHA}"
+          git bundle verify "${RUNNER_TEMP}/release.bundle"
+
+      - name: Share the release commit with this run
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-source-${{ steps.source.outputs.release_sha }}
+          path: ${{ runner.temp }}/release.bundle
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: prepare
     uses: ./.github/workflows/macos-release.yml
     with:
       action: ${{ inputs.action }}
-    secrets:
-      WEBSITE_READ_TOKEN: ${{ (startsWith(inputs.action, 'release-') || inputs.action == 'resume') && secrets.WEBSITE_READ_TOKEN || '' }}
+      release_sha: ${{ needs.prepare.outputs.release_sha }}
 
-  # The macOS job makes the release commit; Linux builds that same commit.
   linux:
-    needs: macos
+    needs: prepare
     uses: ./.github/workflows/linux-release.yml
     with:
-      release_sha: ${{ needs.macos.outputs.release_sha }}
+      action: ${{ inputs.action }}
+      release_sha: ${{ needs.prepare.outputs.release_sha }}
 
   publish_release:
     name: Publish GitHub Release
     needs:
+      - prepare
       - macos
       - linux
     if: inputs.action != 'dry-run'
@@ -87,17 +234,24 @@ jobs:
     permissions:
       contents: write
     env:
-      RELEASE_VERSION: ${{ needs.macos.outputs.version }}
-      RELEASE_ARCHIVE: ${{ needs.macos.outputs.archive }}
-      RELEASE_CHECKSUM: ${{ needs.macos.outputs.checksum }}
-      RELEASE_SHA: ${{ needs.macos.outputs.release_sha }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_ARCHIVE: ${{ needs.prepare.outputs.archive }}
+      RELEASE_CHECKSUM: ${{ needs.prepare.outputs.checksum }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
 
     steps:
-      - name: Check out the release source
+      - name: Check out the dispatch source
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: ${{ needs.macos.outputs.release_sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Select the verified release source
+        uses: ./.github/actions/select-release-source
+        with:
+          action: ${{ inputs.action }}
+          release_sha: ${{ needs.prepare.outputs.release_sha }}
 
       - name: Install Node.js 26
         uses: actions/setup-node@v7
@@ -108,17 +262,19 @@ jobs:
       - name: Download the verified artifact
         uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.macos.outputs.artifact_name }}
+          name: caffold-macos-arm64-${{ needs.prepare.outputs.release_sha }}
+          digest-mismatch: error
           path: target/caffold-server
 
       - name: Download the verified Linux artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: caffold-linux-*-v${{ needs.macos.outputs.version }}
+          pattern: caffold-linux-*-${{ needs.prepare.outputs.release_sha }}
+          digest-mismatch: error
           path: target/caffold-linux
           merge-multiple: true
 
-      - name: Verify the downloaded artifact
+      - name: Verify the three release archives
         run: |
           cd target/caffold-server
           test -f "${RELEASE_ARCHIVE}"
@@ -131,6 +287,68 @@ jobs:
             test -f "${archive}.sha256"
             shasum -a 256 -c "${archive}.sha256"
           done
+
+      # Only the publication job has write access to see interrupted drafts.
+      - name: Require an unused release version
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${RELEASE_VERSION}"
+          remote_tag="$(git ls-remote --refs origin "refs/tags/${tag}")"
+          if [[ -n "${remote_tag}" ]]; then
+            echo "${tag} already exists." >&2
+            exit 1
+          fi
+          # A failed lookup must stop the run. Include drafts left by interrupted uploads.
+          releases="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq "${tag}" <<<"${releases}"; then
+            echo "Release ${tag} already exists." >&2
+            exit 1
+          fi
+
+      - name: Push the verified release commit
+        if: startsWith(inputs.action, 'release-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ github.sha }}
+        run: |
+          changes="$(git status --porcelain)"
+          if [[ "$(git rev-parse HEAD)" != "${RELEASE_SHA}" || -n "${changes}" ]]; then
+            echo "Release source changed during verification." >&2
+            exit 1
+          fi
+          gh auth setup-git
+          git fetch origin main
+          if [[ "$(git rev-parse origin/main)" != "${REQUESTED_SHA}" ]]; then
+            echo "main changed after verification; run the release again." >&2
+            exit 1
+          fi
+          git push origin "${RELEASE_SHA}:refs/heads/main"
+          remote_sha="$(git ls-remote origin refs/heads/main | awk '{ print $1 }')"
+          if [[ "${remote_sha}" != "${RELEASE_SHA}" ]]; then
+            echo "main points to ${remote_sha:-nothing}, not ${RELEASE_SHA}." >&2
+            exit 1
+          fi
+
+      - name: Push the verified release candidate tag
+        if: startsWith(inputs.action, 'rc-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          changes="$(git status --porcelain)"
+          if [[ "$(git rev-parse HEAD)" != "${RELEASE_SHA}" || -n "${changes}" ]]; then
+            echo "Release source changed during verification." >&2
+            exit 1
+          fi
+          tag="v${RELEASE_VERSION}"
+          gh auth setup-git
+          git push origin "${RELEASE_SHA}:refs/tags/${tag}"
+          remote_sha="$(git ls-remote origin "refs/tags/${tag}" | awk '{ print $1 }')"
+          if [[ "${remote_sha}" != "${RELEASE_SHA}" ]]; then
+            echo "${tag} points to ${remote_sha:-nothing}, not ${RELEASE_SHA}." >&2
+            exit 1
+          fi
 
       - name: Publish or verify the immutable GitHub Release
         shell: bash
@@ -248,17 +466,17 @@ jobs:
       - name: Preserve the published artifact for Homebrew
         uses: actions/upload-artifact@v7
         with:
-          name: published-caffold-macos-arm64-v${{ needs.macos.outputs.version }}
+          name: published-caffold-macos-arm64-v${{ needs.prepare.outputs.version }}
           path: |
-            target/caffold-server/${{ needs.macos.outputs.archive }}
-            target/caffold-server/${{ needs.macos.outputs.checksum }}
+            target/caffold-server/${{ needs.prepare.outputs.archive }}
+            target/caffold-server/${{ needs.prepare.outputs.checksum }}
           if-no-files-found: error
           retention-days: 7
 
   publish_homebrew:
     name: Publish Homebrew Cask
     needs:
-      - macos
+      - prepare
       - publish_release
     if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
     environment: release
@@ -267,21 +485,21 @@ jobs:
     permissions:
       contents: read
     env:
-      RELEASE_VERSION: ${{ needs.macos.outputs.version }}
-      RELEASE_ARCHIVE: ${{ needs.macos.outputs.archive }}
-      RELEASE_CHECKSUM: ${{ needs.macos.outputs.checksum }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_ARCHIVE: ${{ needs.prepare.outputs.archive }}
+      RELEASE_CHECKSUM: ${{ needs.prepare.outputs.checksum }}
 
     steps:
       - name: Check out the release source
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: ${{ needs.macos.outputs.release_sha }}
+          ref: ${{ needs.prepare.outputs.release_sha }}
 
       - name: Download the verified artifact
         uses: actions/download-artifact@v8
         with:
-          name: published-caffold-macos-arm64-v${{ needs.macos.outputs.version }}
+          name: published-caffold-macos-arm64-v${{ needs.prepare.outputs.version }}
           path: target/caffold-server
 
       - name: Verify the downloaded artifact
@@ -347,10 +565,10 @@ jobs:
 
   publish_site:
     needs:
-      - macos
+      - prepare
       - publish_homebrew
     if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
     uses: ./.github/workflows/website-release.yml
     with:
-      release_sha: ${{ needs.macos.outputs.release_sha }}
-      website_artifact: ${{ needs.macos.outputs.website_artifact }}
+      release_sha: ${{ needs.prepare.outputs.release_sha }}
+      website_artifact: ${{ needs.prepare.outputs.website_artifact }}

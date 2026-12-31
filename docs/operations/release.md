@@ -13,7 +13,11 @@ new one does not start; see [Application update lifecycle](#application-update-l
 
 `caffold/Cargo.toml` is the application version source; `frontend/package.json` and the Caffold package entry in `Cargo.lock` must contain the same value. `scripts/bump-release-version.mjs` validates all three values before changing them. It increments a stable version by `major`, `minor`, or `patch`; with `--rc`, it writes the next [release candidate](#release-candidates) of that increment instead.
 
-The manual Release workflow first runs the shared Ubuntu checks on the dispatch commit. For a new stable release or candidate, the macOS job creates one local `Release v<version>` commit. A release candidate changes only the three version files. A stable release also finalizes the [reviewed notes](#reviewed-release-notes) and updates the documentation index in that commit. After macOS verification and artifact upload succeed, a `release-*` job pushes it to `main` and an `rc-*` job pushes only its tag. Linux packaging and publication use the commit that macOS verified.
+For a new stable release or candidate, the manual Release workflow creates
+one local `Release v<version>` commit after the shared checks pass. A candidate
+changes only the three version files. A stable release also finalizes the
+[reviewed notes](#reviewed-release-notes) and updates the documentation index
+in that commit. All platform jobs verify the same commit before publication.
 
 The app bundle uses:
 
@@ -111,7 +115,7 @@ the new stable tag afterwards.
   checkout. Tag-based image and comparison URLs resolve after publication.
 
 Confirm any changes merged since review before approving the workflow run.
-The macOS job checks the previous application version against the latest stable
+Release preparation checks the previous application version against the latest stable
 GitHub Release. It rejects a missing, empty or mistargeted draft, a conflicting
 destination, or a missing or duplicate index link. It writes
 `docs/releases/vX.Y.Z.md` with the comparison from the previous stable tag,
@@ -144,28 +148,56 @@ commit, and takes no release-specific inputs:
 - `browser-tests.yml` runs four Playwright shards each for `desktop` and `phone`, three each for `foldable`, `server-changes`, and `server-steady`, and two for `webkit`. Each shard uses one worker and an isolated fixture workspace. Browser configuration and retry behavior match ordinary CI.
 - `rust-checks.yml`: formatting, locked tests, and locked Clippy.
 
-Only after every shared check succeeds does Release call `macos-release.yml`.
-Native build and publication jobs use `macos-26` arm64 runners; the application
-minimum remains macOS 14. This workflow keeps source preparation, native
-verification, packaging, and source push in one macOS job:
+Release also runs Frontend Localization Layout. All shared checks must pass
+on the dispatch commit before the `prepare` job starts.
 
-1. requires `main`, checks out the dispatch commit with full history and no persisted credentials, and confirms that `main` still points to that commit;
-2. for a new release or release candidate, bumps the three version files, rejects an already-used version, finalizes notes for stable releases and creates the release commit once locally;
-3. for a stable release or `resume`, verifies the [website input](#website-publication) for this run, then runs packaging contracts, Swift application tests, and Rust formatting, tests, and Clippy on the selected source in every mode;
-4. builds and verifies the macOS archive, uploads the zip and SHA-256 file and, for stable runs, passes the selected site files to the publication job. These artifacts expire after seven days.
-5. for a new release, confirms the checked-out source is unchanged and `main` has not moved, then pushes the exact packaged commit to `main`; for a release candidate, confirms the source is unchanged and pushes only the version tag at that commit.
+### Preparing and verifying one commit
 
-The release commit stays in that runner's worktree throughout; no Git bundle or restoration step is needed. The common browser and other Ubuntu tests cover the dispatch commit before the version bump. Native macOS tests and packaging cover the final version.
+The preparation job checks that the dispatch commit still matches `main`,
+selects the source for the requested action, and reads its macOS package
+metadata. For stable releases and `resume`, it also pins the
+[website input](#website-publication). For a new version it uploads a Git
+bundle containing the single unpublished commit on top of the dispatch SHA.
+The run identifies the bundle and platform artifacts by the selected SHA.
 
-The macOS job has `contents: write` for its final source push. It configures Git push authentication only after tests, packaging, and artifact upload succeed, and never receives the Homebrew token. A failed or skipped common check prevents the job from starting. A failed macOS check, build, upload, or stale `main` check prevents the push and subsequent publication. A failure after a completed push to `main` can be recovered through `resume`.
+Four read-only jobs then run in parallel.
 
-After the macOS job, Release calls `linux-release.yml` with the macOS job's release commit. It builds that commit for x86_64 on an `ubuntu-24.04` runner and for aarch64 on an `ubuntu-24.04-arm` runner, each inside the `quay.io/pypa/manylinux_2_28_<arch>` container, runs `distribution/linux/package archive`, and uploads the archive and its SHA-256 file as seven-day artifacts. It has `contents: read` only. A failed Linux build leaves the macOS job's push in place: a stable release is recovered with `resume`, which rebuilds both platforms at the original release commit, and a release candidate by running the same `rc-*` action again, which takes the next number. The same workflow also runs on a pull request that changes `distribution/linux/`, the Linux workflows, the Cargo manifests or lockfile, the backend's build script, or the Rust toolchain, and by manual dispatch, so a change that alters what the binaries ask of a Linux system shows before it reaches `main`.
+| Job | Verification |
+| --- | --- |
+| macOS arm64 checks | Packaging contracts, Swift runtime, system status and updater tests, Rust formatting, locked tests and Clippy |
+| macOS arm64 package | Build and verify the app, upload the archive and its SHA-256 file |
+| Linux x86_64 | Build, verify and upload the archive and checksum on `ubuntu-24.04` |
+| Linux aarch64 | Build, verify and upload the archive and checksum on `ubuntu-24.04-arm` |
 
-The `macOS Release` workflow also supports manual dispatch from `main`, with `action` restricted to `dry-run`. The input description explains that it runs macOS tests, packages the app, and uploads artifacts without changing the version, pushing source, or publishing. That run uses the dispatch commit and does not run browser tests. Release `dry-run` and `resume` also skip version changes and source push, but run all shared and macOS checks.
+Each runner starts from the dispatch checkout. For a new version it verifies
+the downloaded bundle, the commit SHA and its sole parent before checking
+out the release. A dry run uses the dispatch SHA and `resume` uses the
+existing stable release commit. Each job checks that its source stayed clean
+and at the selected SHA. Artifacts are retained for seven days.
 
-With `action: dry-run`, no publication job runs. The artifact is for inspecting the runner-built output and is not a stable distribution URL.
+The two macOS jobs use separate Cargo caches and each has 45 minutes on
+`macos-26` arm64. The app minimum remains macOS 14. The Linux jobs run
+`distribution/linux/package archive` in the matching `manylinux_2_28`
+containers. A failed check, build or upload on either platform blocks the
+source push and publication.
 
-After macOS and Linux succeed, a `release-*` action or `resume` publishes to
+The standalone `macOS Release` workflow accepts only `dry-run` from `main`.
+It runs the two macOS jobs and uploads the package. The standalone
+`Linux Release` workflow builds the requested commit on manual dispatch and
+on pull requests affecting Linux packaging, Linux workflows, Cargo manifests,
+the lockfile, the backend build script or the Rust toolchain.
+
+### Publishing the verified release
+
+Release `dry-run` ends after verification. For every other action,
+`publish_release` checks out the same selected commit and verifies the
+downloaded macOS zip and both Linux archives against their checksums.
+For a new version it checks that the tag and release are unused, including
+drafts. A stable release rechecks that `main` has not moved, pushes the verified
+commit to `main` and confirms the remote SHA. A candidate pushes and confirms
+only its tag. A `resume` run skips the source push.
+
+A `release-*` action or `resume` publishes to
 GitHub, Homebrew and the website in order. A release candidate stops after
 GitHub. The `publish_release` job uses `contents: write` for Caffold without
 receiving the tap token. The `publish_homebrew` job uses the `release`
@@ -173,11 +205,17 @@ environment, keeps only `contents: read` for Caffold, and receives the
 `HOMEBREW_TAP_TOKEN` environment secret, whose fine-grained access is limited
 to `panarch/homebrew-tap`. These two jobs work through the following steps.
 
-1. download and recheck the exact artifacts produced by the verification jobs: the macOS zip and the two Linux archives with their checksums;
-2. create the version tag and GitHub Release with those six assets, or on `resume` verify the existing tag, download the already-published assets, revalidate the macOS archive's checksum, release version, bundle, architecture, and signature, and recheck both Linux archives against their checksums;
-3. pass those canonical published assets to the Homebrew job, then render `Casks/caffold.rb` with their verified version and SHA-256;
-4. create an unpublished local tap commit when the rendered Cask changed, register that exact commit with Homebrew, trust only the generated Caffold Cask, run Homebrew style and strict Cask audit, install the app and bundled CLI, check that quarantine was removed, and uninstall the smoke-test copy; and
-5. push the already-verified tap commit only after the release and Homebrew installation checks pass.
+1. Create the tag if needed and publish the GitHub Release with the three
+   archives and their checksums. When recovering a published release, verify
+   its tag, download the published assets, check all three checksums and
+   revalidate the macOS archive’s version, bundle, architecture and signature.
+2. Pass the published macOS archive and checksum to the Homebrew job and
+   render `Casks/caffold.rb` with that version and SHA-256.
+3. Commit a changed Cask locally, register the exact tap checkout with
+   Homebrew, trust only the generated Caffold Cask and run style and strict
+   audit checks. Install the app and bundled CLI, check that quarantine was
+   removed and uninstall the smoke-test copy.
+4. Push the verified tap commit only after those checks pass.
 
 ### Website publication
 
@@ -186,7 +224,7 @@ Release tag, wait for Website CI and run [Website Release](../../.github/workflo
 from `main`. The installer comes from that tag.
 
 After Homebrew, `release-*` and `resume` call the same workflow with the
-commit and website build already verified by macOS.
+commit and website build selected during release preparation.
 
 For both paths, the preparation script from the product dispatch commit reads
 [website main](https://github.com/caffold/caffold-website) once, including on
@@ -245,7 +283,7 @@ command using the candidate's own tag, `curl -fsSL https://raw.githubusercontent
 
 A release candidate publishes a build for testing from its GitHub Release page without offering it to installed apps. `rc-patch`, `rc-minor`, and `rc-major` take the next patch, minor, or major version after the stable version on `main` and number each candidate one past the highest existing `v<version>-rc.<n>` tag, starting from 1. From `0.22.2`, `rc-minor` publishes `0.23.0-rc.1`; running it again after more changes reach `main` publishes `0.23.0-rc.2`, and `release-minor` later publishes `0.23.0`.
 
-A candidate goes through the same shared checks, macOS and Linux verification, and packaging as a release. The macOS job then pushes only the tag at its `Release v<version>-rc.<n>` commit, which the Linux job builds, so `main` keeps the stable version the next action starts from. `publish_release` marks the GitHub Release as a pre-release, and neither `publish_homebrew` nor `publish_site` runs. The Cask therefore stays at the stable version, and the menu-bar app and server, which ask GitHub for the latest stable release, offer no candidate as an update.
+A candidate goes through the same shared checks, macOS and Linux verification, and packaging as a release. The publication job pushes only the tag at the verified `Release v<version>-rc.<n>` commit, so `main` keeps the stable version the next action starts from. `publish_release` marks the GitHub Release as a pre-release, and neither `publish_homebrew` nor `publish_site` runs. The Cask therefore stays at the stable version, and the menu-bar app and server, which ask GitHub for the latest stable release, offer no candidate as an update.
 
 To test a candidate on a Mac, download its archive and checksum from the pre-release page. On Linux, run the install command at the top of its notes. `resume` reconciles only the stable version on `main`; when a candidate run fails, run the same action again, which takes the next number once the failed run's tag exists.
 

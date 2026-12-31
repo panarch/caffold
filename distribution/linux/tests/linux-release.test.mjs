@@ -27,16 +27,21 @@ test("Linux Release builds each architecture in a glibc 2.28 container", () => {
   assert.match(job, /^    container: quay\.io\/pypa\/manylinux_2_28_\$\{\{ matrix\.arch \}\}$/m);
   assert.match(job, /fail-fast: false/);
   const ordered = [
-    "ref: ${{ inputs.release_sha || github.sha }}",
+    "ref: ${{ github.sha }}",
     'git config --global --add safe.directory "${GITHUB_WORKSPACE}"',
+    "uses: ./.github/actions/select-release-source",
+    "release_sha: ${{ inputs.release_sha }}",
     "--default-toolchain 1.97.0",
     "node-version: 26",
     "npm ci --omit=dev",
     "distribution/linux/package metadata",
     "distribution/linux/package archive",
-    "name: caffold-linux-${{ matrix.arch }}-v${{ steps.metadata.outputs.version }}",
+    'test "$(git rev-parse HEAD)" = "${RELEASE_SHA}"',
+    "name: caffold-linux-${{ matrix.arch }}-${{ inputs.release_sha || format('v{0}', steps.metadata.outputs.version) }}",
   ].map((step) => job.indexOf(step));
   assert.ok(ordered.every((index, i) => index >= 0 && (i === 0 || index > ordered[i - 1])), ordered.join(","));
+  assert.match(job, /Select the release source\n        if: inputs\.action != ''/);
+  assert.match(job, /Check the verified source\n        if: inputs\.action != ''/);
   assert.match(job, /retention-days: 7/);
   assert.match(job, /persist-credentials: false/);
   assert.match(linuxRelease, /^permissions:\n  contents: read$/m);
@@ -46,8 +51,8 @@ test("Linux Release builds each architecture in a glibc 2.28 container", () => {
 test("Linux Release runs for the release, for pull requests that can change the binaries, and by hand", () => {
   const triggers = linuxRelease.split("\npermissions:")[0];
 
-  assert.match(triggers, /^  workflow_call:\n    inputs:\n      release_sha:\n/m);
-  assert.match(triggers, /^        required: true$/m);
+  assert.match(triggers, /^  workflow_call:\n    inputs:\n      action:\n/m);
+  assert.match(triggers, /release_sha:\n +description: .+\n +type: string\n +required: true/);
   assert.match(triggers, /^  workflow_dispatch:$/m);
   const paths = [...triggers.matchAll(/^      - "(.+)"$/gm)].map(([, path]) => path);
   assert.deepEqual(paths, [
@@ -62,16 +67,16 @@ test("Linux Release runs for the release, for pull requests that can change the 
   ]);
 });
 
-test("Release builds Linux from the macOS job's release commit before it publishes", () => {
+test("Release builds Linux alongside macOS and requires both before the source push", () => {
   const linux = workflowJob(release, "linux");
   const publish = workflowJob(release, "publish_release");
 
-  assert.match(linux, /^    needs: macos$/m);
+  assert.match(linux, /^    needs: prepare$/m);
   assert.match(linux, /^    uses: \.\/\.github\/workflows\/linux-release\.yml$/m);
-  assert.match(linux, /^      release_sha: \$\{\{ needs\.macos\.outputs\.release_sha \}\}$/m);
+  assert.match(linux, /^      release_sha: \$\{\{ needs\.prepare\.outputs\.release_sha \}\}$/m);
   assert.doesNotMatch(linux, /permissions:|secrets:|if:/);
-  assert.match(publish, /^    needs:\n      - macos\n      - linux\n/m);
-  assert.match(publish, /pattern: caffold-linux-\*-v\$\{\{ needs\.macos\.outputs\.version \}\}/);
+  assert.match(publish, /^    needs:\n      - prepare\n      - macos\n      - linux\n/m);
+  assert.match(publish, /pattern: caffold-linux-\*-\$\{\{ needs\.prepare\.outputs\.release_sha \}\}/);
   assert.match(publish, /merge-multiple: true/);
   assert.match(
     publish,
