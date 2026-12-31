@@ -297,6 +297,47 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   await captureReviewScreenshot(page, testInfo, "active-turn-during-command-arrival", { animations: "allow" });
 });
 
+test("keeps the entry gap above the working row when history arrives", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const taskId = "thread_working_row_history";
+  const turnId = "turn_working_row_history";
+  const startedAtMs = Date.now() - 35_000;
+  const task = activeTask({ taskId, title: "Working row spacing", turnId, startedAtMs });
+  const command = turnEvent({
+    id: "command", taskId, turnId, type: "command_execution", anchorMs: startedAtMs,
+    payload: { itemId: "command", status: "inProgress", command: "pwd" },
+  });
+  const approval = turnEvent({
+    id: "approval", taskId, turnId, type: "approval_resolved", anchorMs: startedAtMs + 1,
+    payload: { approvalId: "approval", outcome: "decided" },
+  });
+  const detail = taskDetail(task, [command, approval], 1);
+
+  await routeTaskList(page, [task]);
+  await page.goto(`/tasks/${taskId}`);
+  await emitTaskDetailBootstrap(page, {
+    ...detail, events: [], eventRevision: 0, eventsRange: null, historyLoading: true,
+  });
+
+  // Lay out the same working row against the empty list before releasing its page.
+  const working = page.locator(".task-turn-active");
+  const spacing = () => working.evaluate((row) => {
+    const list = row.getRootNode().querySelector(".task-conversation");
+    const last = list.lastElementChild ?? list;
+    return {
+      gap: row.getBoundingClientRect().top - last.getBoundingClientRect().bottom,
+      entryGap: Number.parseFloat(getComputedStyle(list).rowGap),
+    };
+  });
+  await expect(working).toBeVisible();
+  expect((await spacing()).gap).toBe(0);
+
+  await emitTaskSync(page, taskId, detail, detail.revision, "stream-page");
+  await expect(page.locator('.task-conversation > li[data-event-type="approval_resolved"]')).toBeVisible();
+  const { gap, entryGap } = await spacing();
+  expect(entryGap).toBeGreaterThan(0);
+  expect(gap).toBeCloseTo(entryGap, 1);
+});
+
 test("reserves the working row while idle and reconnecting", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   const taskId = "thread_working_row_space";
   const turnId = "turn_working_row_space";
@@ -856,14 +897,14 @@ async function emitTaskEvent(page, taskId, event, revision) {
   }, { taskId, event, revision });
 }
 
-async function emitTaskSync(page, taskId, detail, revision) {
-  await page.evaluate(({ taskId, detail, revision }) => {
+async function emitTaskSync(page, taskId, detail, revision, reason) {
+  await page.evaluate(({ taskId, detail, revision, reason }) => {
     const source = window.__activeTurnEventSources.find((candidate) =>
       candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     if (!source) {
       throw new Error(`Missing detail stream for ${taskId}`);
     }
-    source.emit("task-sync", { taskId, revision, detail });
-  }, { taskId, detail, revision });
+    source.emit("task-sync", { taskId, revision, detail, reason });
+  }, { taskId, detail, revision, reason });
 }
