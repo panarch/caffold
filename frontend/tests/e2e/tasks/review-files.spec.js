@@ -2227,7 +2227,7 @@ test("keeps the open file shown while the next one loads and fades it under the 
     await expect(phrase).toHaveText("Loading file...");
     await expect(phrase).not.toHaveAttribute("immediate");
     expect(await phrase.evaluate((element) => getComputedStyle(element).animationDelay))
-      .toBe("0.8s, 0.8s");
+      .toBe("0.8s");
   } finally {
     releaseDiff();
   }

@@ -3,6 +3,8 @@
   max-width: 100%;
   color: var(--muted);
   overflow-wrap: anywhere;
+  /* An owner that keeps line breaks would show the template's too. */
+  white-space-collapse: collapse;
   animation: caffold-loading-text-enter 150ms ease-out
     var(--loading-text-delay, 180ms) backwards;
 }
@@ -12,34 +14,17 @@
 }
 
 :host([immediate]) {
+  --loading-text-delay: 0s;
   animation: none;
 }
 
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-  :host {
-    background-image: linear-gradient(
-      90deg,
-      var(--muted) 0%,
-      var(--muted) 40%,
-      var(--text) 50%,
-      var(--muted) 60%,
-      var(--muted) 100%
-    );
-    background-position: 100% 0;
-    background-size: 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation:
-      caffold-loading-text-enter 150ms ease-out var(--loading-text-delay, 180ms)
-      backwards,
-      caffold-loading-text-sweep 1.8s linear var(--loading-text-delay, 180ms)
-      infinite;
-  }
-
-  :host([immediate]) {
-    animation: caffold-loading-text-sweep 1.8s linear infinite;
-  }
+/* A phrase kept on one line ends in an ellipsis where it is cut. Only the sides
+   are cut: were the top and bottom too, WebKit would lose its baseline. */
+.phrase,
+slot {
+  display: block;
+  overflow-x: clip;
+  text-overflow: ellipsis;
 }
 
 @keyframes caffold-loading-text-enter {
@@ -48,21 +33,47 @@
   }
 }
 
-@keyframes caffold-loading-text-sweep {
-  to {
-    background-position: 0% 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :host {
-    background-image: none;
-    -webkit-text-fill-color: currentColor;
     animation: caffold-loading-text-enter 1ms step-end
       var(--loading-text-delay, 180ms) backwards;
   }
+}
 
-  :host([immediate]) {
-    animation: none;
+/* The highlight crosses the words without moving them. Its mask is two and a
+   half phrases wide and slides right by one and a half while the words inside
+   it slide left as far: 60% of the mask is 150% of the phrase. Only transforms
+   move, so no frame paints the words again. */
+@media (prefers-reduced-motion: no-preference) {
+  .highlight {
+    --dim: color-mix(in srgb, var(--text) 45%, transparent);
+    margin-left: -150%;
+    mask-image: linear-gradient(
+      90deg,
+      var(--dim) 40%,
+      var(--text) 47% 53%,
+      var(--dim) 60%
+    );
+    animation: caffold-loading-text-sweep 1.8s linear
+      var(--loading-text-delay, 180ms) infinite;
+  }
+
+  slot {
+    margin-left: 60%;
+    color: var(--text);
+    animation: caffold-loading-text-hold 1.8s linear
+      var(--loading-text-delay, 180ms) infinite;
+  }
+}
+
+@keyframes caffold-loading-text-sweep {
+  to {
+    transform: translateX(60%);
+  }
+}
+
+@keyframes caffold-loading-text-hold {
+  to {
+    transform: translateX(-150%);
   }
 }

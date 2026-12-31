@@ -461,20 +461,17 @@ test("the loading phrase waits, fades in, and falls back to still text for reduc
   );
   assert.match(
     loadingText,
-    /linear-gradient\([\s\S]*var\(--muted\)[\s\S]*var\(--text\)[\s\S]*var\(--muted\)[\s\S]*\)/,
-  );
-  assert.match(
-    loadingText,
-    /caffold-loading-text-enter 150ms ease-out var\(--loading-text-delay, 180ms\)\s+backwards,\s*caffold-loading-text-sweep 1\.8s linear var\(--loading-text-delay, 180ms\)\s+infinite;/,
-  );
-  assert.match(
-    loadingText,
-    /:host\(\[immediate\]\) \{\s*animation: caffold-loading-text-sweep 1\.8s linear infinite;/,
+    /:host\(\[immediate\]\) \{\s*--loading-text-delay: 0s;\s*animation: none;/,
     "an owner that already waited shows the phrase at once",
   );
   assert.match(
     loadingText,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*background-image: none;[\s\S]*animation: caffold-loading-text-enter 1ms step-end\s+var\(--loading-text-delay, 180ms\) backwards;[\s\S]*:host\(\[immediate\]\) \{\s*animation: none;/,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: caffold-loading-text-enter 1ms step-end\s+var\(--loading-text-delay, 180ms\) backwards;/,
+  );
+  assert.match(
+    loadingText,
+    /@media \(prefers-reduced-motion: no-preference\)[\s\S]*mask-image: linear-gradient\([\s\S]*caffold-loading-text-sweep 1\.8s linear\s+var\(--loading-text-delay, 180ms\) infinite;/,
+    "the highlight runs only where motion is welcome",
   );
   assert.doesNotMatch(
     loadingText,
