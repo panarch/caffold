@@ -172,10 +172,10 @@ mod tests {
     use futures_util::StreamExt;
     use serde_json::{Value, json};
     use std::sync::Arc;
-    use tokio::sync::broadcast;
+    use tokio::{runtime::Builder, sync::broadcast};
 
-    #[tokio::test(start_paused = true)]
-    async fn reopened_store_submits_without_windows_and_checks_again_on_the_next_minute() {
+    #[test]
+    fn reopened_store_submits_without_windows_and_checks_again_on_the_next_minute() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("tasks.redb");
         let bot = Uuid::now_v7().to_string();
@@ -219,86 +219,103 @@ mod tests {
             })
             .unwrap();
 
-        let state = TaskState::new(
-            Arc::new(RootedFs::new(root.path()).unwrap()),
-            String::new(),
-            broadcast::channel(16).0,
-            TaskStore::redb(&path).unwrap(),
-            root.path().join("worktrees"),
-            ClaudeClient::mock().0,
-            GrokClient::unreachable(),
-        )
-        .unwrap();
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", resumed_task("pm", &cwd)),
-            MockCodexResponse::error(
-                "turn/start",
-                CodexThreadError::Protocol("Missing turn ID.\nCannot verify acceptance.".into()),
-            ),
-        ]);
-        state
-            .task_runtime
-            .install_test_client(1, client.clone())
-            .await;
-
-        // Keep one recipient busy across the next tick. The other bot's two
-        // receipts signal the initial scan and the scan after the minute boundary.
-        let busy = state.task_sessions.reserve_mutation("pm").await;
-        state.task_runtime.start_schedules();
-        let run = wait_for_run(&state.task_store, &second).await;
-        assert_eq!(run.result, "rejected");
-        assert_eq!(
-            run.reason.as_deref(),
-            Some("The workspace directory is unavailable.")
-        );
-
-        let third = BotSchedule {
-            schedule_id: Uuid::now_v7().to_string(),
-            ..second.clone()
-        };
-        state
-            .task_store
-            .transaction(|t| t.insert_schedule(&third))
+        let runtime = Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
             .unwrap();
-        tokio::time::advance(Duration::from_secs(61)).await;
-        assert_eq!(
-            wait_for_run(&state.task_store, &third).await.result,
-            "rejected"
-        );
-        assert_eq!(
+
+        let (third, run) = runtime.block_on(async {
+            let state = TaskState::new(
+                Arc::new(RootedFs::new(root.path()).unwrap()),
+                String::new(),
+                broadcast::channel(16).0,
+                TaskStore::redb(&path).unwrap(),
+                root.path().join("worktrees"),
+                ClaudeClient::mock().0,
+                GrokClient::unreachable(),
+            )
+            .unwrap();
+            let client = CodexThreadClient::mock(vec![
+                MockCodexResponse::ok("thread/resume", resumed_task("pm", &cwd)),
+                MockCodexResponse::error(
+                    "turn/start",
+                    CodexThreadError::Protocol(
+                        "Missing turn ID.\nCannot verify acceptance.".into(),
+                    ),
+                ),
+            ]);
+            state
+                .task_runtime
+                .install_test_client(1, client.clone())
+                .await;
+
+            // Keep one recipient busy across the next tick. The other bot's two
+            // receipts signal the initial scan and the scan after the minute boundary.
+            let busy = state.task_sessions.reserve_mutation("pm").await;
+            state.task_runtime.start_schedules();
+            let run = wait_for_run(&state.task_store, &second).await;
+            assert_eq!(run.result, "rejected");
+            assert_eq!(
+                run.reason.as_deref(),
+                Some("The workspace directory is unavailable.")
+            );
+
+            let third = BotSchedule {
+                schedule_id: Uuid::now_v7().to_string(),
+                ..second.clone()
+            };
             state
                 .task_store
-                .read(|t| t.current_schedules(&bot))
-                .unwrap(),
-            std::slice::from_ref(&first)
-        );
+                .transaction(|t| t.insert_schedule(&third))
+                .unwrap();
+            tokio::time::advance(Duration::from_secs(61)).await;
+            assert_eq!(
+                wait_for_run(&state.task_store, &third).await.result,
+                "rejected"
+            );
+            assert_eq!(
+                state
+                    .task_store
+                    .read(|t| t.current_schedules(&bot))
+                    .unwrap(),
+                std::slice::from_ref(&first)
+            );
 
-        drop(busy);
-        let run = wait_for_run(&state.task_store, &first).await;
-        assert_eq!(run.result, "unconfirmed", "{run:?}");
-        assert_eq!(
-            run.reason.as_deref(),
-            Some("Codex app-server protocol error: Missing turn ID.\nCannot verify acceptance.")
-        );
-        assert_eq!(run.scheduled_at, 946684800000);
-        assert!(run.attempted_at > run.scheduled_at);
-        assert!(state.lifecycle.schedules().due(now()).unwrap().is_empty());
+            drop(busy);
+            let run = wait_for_run(&state.task_store, &first).await;
+            assert_eq!(run.result, "unconfirmed", "{run:?}");
+            assert_eq!(
+                run.reason.as_deref(),
+                Some(
+                    "Codex app-server protocol error: Missing turn ID.\nCannot verify acceptance."
+                )
+            );
+            assert_eq!(run.scheduled_at, 946684800000);
+            assert!(run.attempted_at > run.scheduled_at);
+            assert!(state.lifecycle.schedules().due(now()).unwrap().is_empty());
 
-        state.shutdown.send(()).unwrap();
-        tokio::time::timeout(Duration::from_secs(5), state.shutdown.closed())
-            .await
-            .unwrap();
-        assert_eq!(
-            client
-                .mock_requests()
+            state.shutdown.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), state.shutdown.closed())
                 .await
-                .iter()
-                .filter(|(method, _)| method == "turn/start")
-                .count(),
-            1
-        );
+                .unwrap();
+            assert_eq!(
+                client
+                    .mock_requests()
+                    .await
+                    .iter()
+                    .filter(|(method, _)| method == "turn/start")
+                    .count(),
+                1
+            );
 
-        drop(state);
+            (third, run)
+        });
+
+        // A receipt can be visible while its blocking writer still holds the store.
+        // Shut down the runtime to wait for that writer before reopening the file.
+        drop(runtime);
+
         let reopened = TaskStore::redb(&path).unwrap();
         assert!(
             reopened
