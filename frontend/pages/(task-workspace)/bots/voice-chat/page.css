@@ -311,6 +311,11 @@ article:focus-within {
   background: var(--row-hover-bg);
 }
 
+.contact:focus-visible,
+.record:focus-visible {
+  outline: none;
+}
+
 @media (hover: hover) {
   .contact:hover,
   article:hover {
