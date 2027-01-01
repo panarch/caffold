@@ -95,7 +95,7 @@ export class CaffoldBrowserPasswordDialog extends CaffoldElement {
           class="action"
           value="later"
           ${this.action("later", message(copy.later))}
-        >${message(copy.later)}</button>
+        >${inlineIcon("Clock", "", "icon")}${message(copy.later)}</button>
         <button
           type="submit"
           form="password-form"
@@ -104,7 +104,7 @@ export class CaffoldBrowserPasswordDialog extends CaffoldElement {
           data-emphasis="primary"
           ?disabled=${this.busy || this.unconfirmed}
           ${this.action("submit", message(copy.submit))}
-        >${message(copy.submit)}</button>
+        >${inlineIcon("ArrowUp", "", "icon")}${message(copy.submit)}</button>
       </caffold-form-dialog>`;
   }
 

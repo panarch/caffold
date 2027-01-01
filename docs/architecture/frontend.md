@@ -4203,7 +4203,9 @@ label: Settings, the Task screen's notices, lists, and recovery screens, the
 buttons at the foot of every dialog, and the GitHub and Git Log actions. A
 dialog's confirming action is `primary`, and one that deletes or discards is
 `danger`. The reconnecting and build-mismatch notices color their own action,
-and the conversation's Load older messages stays a quiet text action.
+and the conversation's Load older messages stays a quiet text action; each
+draws an icon before its label too. `tests/contracts/button-icons.test.mjs`
+fails when a button drawn with `button.css` has no icon between its tags.
 
 `compact-icon-button.css` covers Task list/header actions, workspace and
 Git/GitHub Back controls, terminal and file viewer controls, pagination, and

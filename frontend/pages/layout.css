@@ -178,7 +178,11 @@
 }
 
 .app-foreground-recovery button {
+  display: inline-grid;
   flex: 0 0 auto;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--interface-control-gap);
   min-height: var(--interface-compact-hit-size);
   padding: var(--interface-space-1) var(--interface-space-4);
   border: 1px solid currentColor;

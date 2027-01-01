@@ -84,9 +84,7 @@ export class CaffoldBotFilter extends CaffoldElement {
         popovertarget="bots"
         aria-label=${`${label} · ${chosen}`}
         ?disabled=${!(this.scheduled && this.bots.length)}
-      >
-        ${chosen}${inlineIcon("ChevronDown", "", "icon")}
-      </button>
+      >${chosen}${inlineIcon("ChevronDown", "", "icon")}</button>
       <div
         ${drawn(this.panel)}
         ${this.keyboard.popover({ id: "bot-filter", label, sessionBound: true })}
@@ -99,8 +97,8 @@ export class CaffoldBotFilter extends CaffoldElement {
         @caffold:keyboard-session-dismiss=${this.close}
       >
         <div class="all">
-          ${this.bulk("select-all", message(copy.selectAll), null, this.choice === null)}
-          ${this.bulk("clear-all", message(copy.clearAll), new Set(), this.count === 0)}
+          ${this.bulk("select-all", "ListChecks", message(copy.selectAll), null, this.choice === null)}
+          ${this.bulk("clear-all", "ListX", message(copy.clearAll), new Set(), this.count === 0)}
         </div>
         <div
           class="options"
@@ -133,7 +131,13 @@ export class CaffoldBotFilter extends CaffoldElement {
     `;
   }
 
-  private bulk(id: string, label: string, choice: BotChoice, current: boolean) {
+  private bulk(
+    id: string,
+    icon: string,
+    label: string,
+    choice: BotChoice,
+    current: boolean,
+  ) {
     return html`<button
       ${this.hints.button({
         id,
@@ -143,7 +147,7 @@ export class CaffoldBotFilter extends CaffoldElement {
       type="button"
       ?disabled=${current}
       @click=${() => this.choose(choice)}
-    >${label}</button>`;
+    >${inlineIcon(icon, "", "icon")}${label}</button>`;
   }
 
   private option({ botId, title }: ActiveBot) {

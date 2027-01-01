@@ -149,6 +149,12 @@ li p {
   overflow-wrap: anywhere;
 }
 
+/* As large as the icon it stands in for, so the label keeps its place. */
+.more .spinner {
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
 .rest {
   display: flex;
   align-items: center;

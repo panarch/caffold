@@ -9,6 +9,7 @@ import { message } from "#app/localization.js";
 import { copy } from "./older-history.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { inlineIcon } from "#components/icons.js";
 
 import styles from "./older-history.css.js";
 
@@ -61,7 +62,7 @@ export class CaffoldOlderHistory extends CaffoldElement {
                     })}
                     type="button"
                     @click=${this.request}
-                  >${message(copy.retryLoadingOlderMessages)}</button>`
+                  >${inlineIcon("RefreshCw", "", "task-older-history-icon")}${message(copy.retryLoadingOlderMessages)}</button>`
                 : nothing
             }
           </div>`
@@ -78,7 +79,7 @@ export class CaffoldOlderHistory extends CaffoldElement {
               })}
               type="button"
               @click=${this.request}
-            >${message(copy.loadOlderMessages)}</button>`
+            >${inlineIcon("ChevronUp", "", "task-older-history-icon")}${message(copy.loadOlderMessages)}</button>`
     }</div>`;
   }
 

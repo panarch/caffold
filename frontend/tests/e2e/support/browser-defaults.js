@@ -585,6 +585,8 @@ export async function installExternalModuleDefaults(page) {
         export const SquareCheck = [...Square, ["path", { d: "m9 12 2 2 4-4" }]];
         export const ListTree = [["path", { d: "M8 5h13M13 12h8M13 19h8M3 10a2 2 0 0 0 2 2h3M3 5v12a2 2 0 0 0 2 2h3" }]];
         export const ListChecks = [["path", { d: "M13 5h8M13 12h8M13 19h8m-18-2 2 2 4-4M3 7l2 2 4-4" }]];
+        export const ListX = [["path", { d: "M16 5H3M11 12H3M16 19H3M15.5 9.5l5 5M20.5 9.5l-5 5" }]];
+        export const TextSearch = [["path", { d: "M21 5H3M10 12H3M10 19H3M21 19l-1.9-1.9" }], ["circle", { cx: "17", cy: "15", r: "3" }]];
         export const TriangleAlert = [["path", { d: "M10.3 2.9 1.8 17a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 2.9a2 2 0 0 0-3.4 0Z" }], ["path", { d: "M12 9v4" }], ["path", { d: "M12 17h.01" }]];
         export const Trash2 = [["path", { d: "M3 6h18" }], ["path", { d: "M8 6V4h8v2" }], ["path", { d: "M19 6l-1 15H6L5 6" }]];
         export const WrapText = [["path", { d: "M3 6h18" }], ["path", { d: "M3 12h15a3 3 0 1 1 0 6h-4" }], ["path", { d: "m16 16-2 2 2 2" }], ["path", { d: "M3 18h7" }]];

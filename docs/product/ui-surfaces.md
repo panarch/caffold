@@ -181,11 +181,12 @@ Both schedule details and expanded runs display the saved prompt as Markdown.
 Copy beside Prompt copies the full source, including its formatting.
 
 **Calendar**, above the workspaces in the Bot list, shows a month of every
-Bot's schedules at once. The button in the header chooses which Bots appear,
-and this browser remembers the choice. It lists only Bots that have ever had a
-schedule, in every month. **All bots** also takes in a Bot that gets its first
-schedule later. The calendar button in a Bot's Automation opens the same month
-for just that Bot, whatever the shared calendar shows.
+Bot's schedules at once. The button in the header, below the title on a phone,
+chooses which Bots appear, and this browser remembers the choice. It lists only
+Bots that have ever had a schedule, in every month. **All bots** also takes in a
+Bot that gets its first schedule later. The calendar button in a Bot's
+Automation opens the same month for just that Bot, whatever the shared calendar
+shows.
 
 The arrows beside the month and year go to the month before and the one after.
 Select the month and year to open the twelve months of a year below it. The

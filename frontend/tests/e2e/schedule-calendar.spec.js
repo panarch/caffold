@@ -167,6 +167,33 @@ test("the month stays whole at the largest interface size", { tag: ["@all-viewpo
   await expect.poll(() => misplaced(shared)).toEqual([]);
 });
 
+test("a narrow phone keeps the Bot filter clear of the title and Switch conversation", { tag: "@phone" }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.addInitScript(() => localStorage.setItem("caffold:settings", JSON.stringify({
+    interfaceScalePercent: 120,
+  })));
+  await mockScheduleCalendar(page);
+  await page.goto("/bots/calendar");
+  await setPageDisplayLocale(page, "es");
+  const title = page.locator("caffold-bot-calendar h2");
+  const trigger = page.locator("caffold-bot-filter .trigger");
+  await expect(title).toHaveText("Calendario");
+  await expect(trigger).toHaveText("Todos los bots");
+  await captureReviewScreenshot(page, testInfo, "narrow-header");
+
+  expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const parts = [title, page.locator(".task-workspace-switcher"), trigger, calendar(page)];
+  const [name, switcher, filter, month] = await Promise.all(parts.map((part) => part.boundingBox()));
+  expect(name.x + name.width).toBeLessThanOrEqual(switcher.x);
+  expect(filter.y).toBeGreaterThanOrEqual(Math.max(name.y + name.height, switcher.y + switcher.height));
+  for (const { x, width } of [filter, month]) expect(x + width).toBeLessThanOrEqual(320);
+
+  // The filter's arrow ends below the icon of Switch conversation.
+  const icons = [".task-workspace-switcher svg", "caffold-bot-filter .trigger svg"];
+  const [above, arrow] = await Promise.all(icons.map((icon) => page.locator(icon).boundingBox()));
+  expect(Math.abs(above.x + above.width - arrow.x - arrow.width)).toBeLessThan(1.5);
+});
+
 test("a month of six weeks shows whole, and scrolls only in a very low window", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   const { width } = page.viewportSize();
   await page.setViewportSize({ width, height: 670 });
@@ -287,6 +314,7 @@ test("the chosen Bots stay chosen in this browser", { tag: ["@server-changes", "
   await expect(today).toHaveAccessibleName(/Runs: 5, Upcoming: 4/);
 
   await trigger.click();
+  await expect(filter.locator(".all button svg")).toHaveCount(2);
   await option("Clear all").click();
   await expect(trigger).toHaveText("None selected");
   await expect(today).toHaveAccessibleName("Thursday, December 24");
@@ -456,7 +484,8 @@ test("the title opens a year of months to go to, with the way back to today", { 
   await panel.getByRole("button", { name: "Today" }).click();
   await expect(panel).toBeHidden();
   await expect(title).toHaveText("December 2026");
-  await expect(shared.locator('.day[aria-current="date"]')).toBeInViewport({ ratio: 1 });
+  // Scrolling stops on a whole pixel, which can leave half of one outside.
+  await expect(shared.locator('.day[aria-current="date"]')).toBeInViewport({ ratio: 0.99 });
 });
 
 test("the month picker stays whole at the largest interface size, from right to left too", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {

@@ -98,6 +98,7 @@ const READING_DIRECTION_ICONS = new Set([
   "ArrowRight",
   "ChevronLeft",
   "ChevronRight",
+  "CornerDownRight",
   "PanelLeft",
 ]);
 

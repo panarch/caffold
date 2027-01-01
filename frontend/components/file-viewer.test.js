@@ -294,7 +294,7 @@ after(() => {
   delete globalThis.window;
 });
 
-const shown = { status: "notice", message: "README.md", actionLabel: "", action: "", presentation: { title: "" } };
+const shown = { status: "notice", message: "README.md", actionLabel: "", action: null, presentation: { title: "" } };
 
 test("keeps shown content while another file loads and replaces it when that file arrives", () => {
   const { owner, timers } = retainingViewer(shown);

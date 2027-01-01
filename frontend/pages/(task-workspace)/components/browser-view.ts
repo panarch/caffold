@@ -244,7 +244,7 @@ export class CaffoldBrowserView extends CaffoldElement {
                   type="button"
                   ${this.action("retry", message(copy.retry))}
                   @click=${this.connect}
-                >${message(copy.retry)}</button>`
+                >${inlineIcon("RefreshCw", "", "icon")}${message(copy.retry)}</button>`
             : nothing
         }
       </div>`;

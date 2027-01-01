@@ -39,7 +39,10 @@
 
 .section-conversations-action {
   display: grid;
-  gap: var(--interface-space-1);
+  grid-template-columns: var(--interface-icon-small-size) minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: var(--interface-space-1) var(--interface-space-4);
   width: 100%;
   min-height: var(--interface-row-size);
   padding: var(--interface-space-4) var(--interface-space-6);
@@ -69,8 +72,17 @@
   opacity: 0.68;
 }
 
+.section-conversations-action-icon {
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
 .section-conversations-action-label {
   color: var(--text);
+}
+
+.section-conversations-action-reason {
+  grid-column: 2;
 }
 
 caffold-conversation-fork-dialog {

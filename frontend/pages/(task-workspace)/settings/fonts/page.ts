@@ -621,11 +621,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                           ? this.uploadButton(
                               font,
                               MISSING_FACES[font.missing].add,
-                              inlineIcon(
-                                "FilePlus",
-                                "",
-                                "settings-button-icon",
-                              ),
+                              "FilePlus",
                               "add-file",
                               this.chooseFiles,
                             )
@@ -634,7 +630,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                       ${this.uploadButton(
                         font,
                         translate(copy.delete),
-                        inlineIcon("Trash2", "", "settings-button-icon"),
+                        "Trash2",
                         "delete-upload",
                         () => void this.lifecycle.removeUpload(font.id),
                       )}
@@ -682,10 +678,10 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
   ) {
     const { busy, fresh } = this.snapshot;
     const icon = {
-      Download: () => inlineIcon("Download", "", "settings-button-icon"),
-      Cancel: () => inlineIcon("X", "", "settings-button-icon"),
-      Delete: () => inlineIcon("Trash2", "", "settings-button-icon"),
-    }[action]();
+      Download: "Download",
+      Cancel: "X",
+      Delete: "Trash2",
+    }[action];
     const label = {
       Download: translate(copy.downloadName, {
         name: directionalValue(preset.name),
@@ -719,7 +715,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
           }
         }}
       >
-        ${icon}
+        ${inlineIcon(icon, "", "settings-button-icon")}
         <span>${translate({ Download: copy.download, Cancel: copy.cancel, Delete: copy.delete }[action])}</span>
       </button>
     `;
@@ -728,7 +724,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
   private uploadButton(
     font: UploadedFont,
     text: string,
-    icon: unknown,
+    icon: string,
     action: string,
     activate: () => void,
   ) {
@@ -749,7 +745,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
         ?disabled=${busy || !fresh}
         @click=${activate}
       >
-        ${icon}
+        ${inlineIcon(icon, "", "settings-button-icon")}
         <span>${text}</span>
       </button>
     `;

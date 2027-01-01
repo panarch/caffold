@@ -125,6 +125,13 @@ strong {
   min-width: 0;
 }
 
+.devices > [role="alert"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--interface-space-4);
+}
+
 article code {
   color: var(--text);
   font-size: var(--settings-text-size);

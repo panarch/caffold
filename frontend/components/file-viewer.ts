@@ -253,7 +253,6 @@ type OpenOptions = ViewerPositionOptions & {
   position?: ReadingPosition | null;
 };
 
-// The action a notice offers, which its owner carries out.
 export type {
   CodeNameIntentDetail,
   CodeNameMessage,
@@ -261,8 +260,11 @@ export type {
   CodeNamesState,
 } from "./file-viewer/code-names.js";
 
+// The action a notice offers, which its owner carries out.
+export type FileViewerNoticeAction = "view-preview" | "view-source";
+
 export interface FileViewerNoticeActionDetail {
-  action: string;
+  action: FileViewerNoticeAction;
 }
 
 // A file before or after the open one in its owner's list of changes: its
@@ -283,8 +285,7 @@ export interface FileViewerOpenAdjacentDetail {
   path: string;
 }
 
-// The icon of a notice's action, for the actions that have one.
-const NOTICE_ACTION_ICONS: Record<string, string> = {
+const NOTICE_ACTION_ICONS: Record<FileViewerNoticeAction, string> = {
   "view-preview": "Eye",
   "view-source": "CodeXml",
 };
@@ -301,7 +302,7 @@ type ViewerState =
       status: "notice";
       message: string;
       actionLabel: string;
-      action: string;
+      action: FileViewerNoticeAction | null;
       presentation: ViewerPresentation;
     }
   | {
@@ -706,7 +707,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             class="task-secondary-button"
             data-action=${state.action}
             @click=${this.chooseNoticeAction}
-          >${NOTICE_ACTION_ICONS[state.action] ? inlineIcon(NOTICE_ACTION_ICONS[state.action], "", "task-action-icon") : nothing}${state.actionLabel}</button>`;
+          >${inlineIcon(NOTICE_ACTION_ICONS[state.action], "", "task-action-icon")}${state.actionLabel}</button>`;
         }
 
         panelClass = title
@@ -1086,7 +1087,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     message: string | (() => string),
     options: {
       actionLabel?: string;
-      action?: string;
+      action?: FileViewerNoticeAction;
       title?: string;
       presentation?: ViewerPresentation;
     } = {},
@@ -1100,7 +1101,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       get actionLabel() {
         return options.actionLabel ?? "";
       },
-      action: options.action ?? "",
+      action: options.action ?? null,
       presentation: options.presentation ?? { title: options.title ?? "" },
     };
     this.show();
@@ -1441,7 +1442,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   }
 
   private chooseNoticeAction() {
-    if (this.state.status !== "notice") {
+    if (this.state.status !== "notice" || !this.state.action) {
       return;
     }
     this.dispatchEvent(
