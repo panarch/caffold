@@ -11,7 +11,7 @@ h3 {
   anchor-name: --month-picker-trigger;
   display: flex;
   align-items: center;
-  gap: var(--interface-space-2);
+  gap: var(--interface-space-1);
   min-height: var(--interface-compact-visual-size);
   padding: 0 var(--interface-space-2);
   border: 0;
@@ -29,8 +29,8 @@ h3 {
 }
 
 .trigger .icon {
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
+  width: 0.625rem;
+  height: 0.625rem;
   color: var(--muted);
 }
 
