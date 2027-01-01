@@ -1020,7 +1020,9 @@ fn transport_error(error: RunnerError) -> AntigravityError {
 mod tests {
     use super::*;
     use crate::agent::antigravity::record::fixture::{self, FixtureData, hex};
-    use crate::agent::{ContextUsage, TokenCount, TurnStatus, http_mcp::new_binding_value};
+    use crate::agent::{
+        ContextUsage, ItemKind, TokenCount, TurnStatus, http_mcp::new_binding_value,
+    };
     use caffold_runner::{client::Client, daemon, protocol::Request};
     use rusqlite::Connection;
     use std::{fs, path::PathBuf};
@@ -1198,20 +1200,31 @@ mod tests {
     }
 
     async fn finished(session: &Session) {
+        wait_for_checkpoint(session, |checkpoint| checkpoint.input.rpc().is_none()).await;
+    }
+
+    async fn wait_for_checkpoint(session: &Session, ready: impl Fn(&Checkpoint) -> bool) {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                {
-                    let state = session.state.lock().await;
-                    assert!(state.failure.is_none(), "native fixture failed");
-                    if state.checkpoint.input.rpc().is_none() {
-                        return;
-                    }
+                let changed = session.changed.notified();
+                let state = session.state.lock().await;
+                if let Some(error) = &state.failure {
+                    panic!(
+                        "native fixture failed: {error:?}, through={}, pending={:?}",
+                        state.through,
+                        state.checkpoint.pending.keys()
+                    );
                 }
-                tokio::task::yield_now().await;
+                if ready(&state.checkpoint) {
+                    return;
+                }
+
+                drop(state);
+                changed.await;
             }
         })
         .await
-        .unwrap();
+        .expect("timed out waiting for the native fixture checkpoint");
     }
 
     async fn restored(harness: &Harness, first: &Arc<Session>) -> Arc<Session> {
@@ -1739,34 +1752,83 @@ mod tests {
 
     #[tokio::test]
     async fn steering_keeps_the_turn_running_after_earlier_prompt_responses() {
-        LocalSet::new().run_until(async {
-            let harness = Harness::start("steering").await;
-            let mut events = harness.environment.events.subscribe();
-            let session = harness.open().await;
+        LocalSet::new()
+            .run_until(async {
+                let harness = Harness::start("steering").await;
+                let mut events = harness.environment.events.subscribe();
+                let session = harness.open().await;
 
-            let id = session.reserve().await.unwrap();
-            session.test_prompt(id, json!([{"type":"text","text":"first"}])).await.unwrap();
-            let turn = session.live_page(None, 8).await.unwrap().unwrap().turns[0].id.clone();
-            for text in ["second", "third"] {
-                session.steer(&turn, json!([{"type":"text","text":text}]), text,
-                    vec![MessageContent::Text { text: text.into() }]).await.unwrap();
-            }
-            assert_eq!(session.observation().await.operation, InputOperation::Pending);
-            let page = session.live_page(None, 8).await.unwrap().unwrap();
-            assert_eq!(page.turns[0].status, TurnStatus::InProgress);
-            assert_eq!(page.turns[0].items.iter().filter(|item| matches!(item.kind, crate::agent::ItemKind::UserMessage { .. })).count(), 3);
-            while let Ok(event) = events.try_recv() {
-                assert!(!matches!(event, AntigravityRuntimeEvent::Session(event) if matches!(event.kind, SessionEventKind::TurnEnded { .. })));
-            }
+                let id = session.reserve().await.unwrap();
+                session
+                    .test_prompt(id, json!([{"type":"text","text":"first"}]))
+                    .await
+                    .unwrap();
+                let page = session.live_page(None, 8).await.unwrap().unwrap();
+                let turn = &page.turns[0].id;
+                for text in ["second", "third"] {
+                    session
+                        .steer(
+                            turn,
+                            json!([{"type":"text","text":text}]),
+                            text,
+                            vec![MessageContent::Text { text: text.into() }],
+                        )
+                        .await
+                        .unwrap();
+                }
 
-            fs::write(harness.directory.path().join("finish"), "go").unwrap();
-            finished(&session).await;
-            assert_eq!(session.live_page(None, 8).await.unwrap().unwrap().turns[0].status, TurnStatus::Completed);
-            assert!(matches!(session.steer(&turn, json!([]), "late", vec![]).await, Err(AntigravityError::InputGone)));
-            assert_eq!(harness.calls().iter().filter(|frame| frame["method"] == "session/prompt").count(), 3);
-            session.close().await.unwrap();
-            harness.stop().await;
-        }).await;
+                // Runner acceptance can precede both earlier prompt responses.
+                wait_for_checkpoint(&session, |checkpoint| checkpoint.pending.len() == 1).await;
+                let remaining = session.state.lock().await.checkpoint.pending.clone();
+
+                assert_eq!(
+                    session.observation().await.operation,
+                    InputOperation::Pending
+                );
+                let page = session.live_page(None, 8).await.unwrap().unwrap();
+                assert_eq!(page.turns[0].status, TurnStatus::InProgress);
+                let messages = page.turns[0]
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item.kind, ItemKind::UserMessage { .. }));
+                assert_eq!(messages.count(), 3);
+
+                let mut ended_turns = || {
+                    let mut ended = Vec::new();
+                    while let Ok(event) = events.try_recv() {
+                        if let AntigravityRuntimeEvent::Session(event) = event
+                            && let SessionEventKind::TurnEnded { turn } = event.kind
+                        {
+                            ended.push(turn.id);
+                        }
+                    }
+                    ended
+                };
+                assert!(ended_turns().is_empty());
+
+                fs::write(harness.directory.path().join("finish"), "go").unwrap();
+                finished(&session).await;
+                let page = session.live_page(None, 8).await.unwrap().unwrap();
+                assert_eq!(page.turns[0].status, TurnStatus::Completed);
+                assert_eq!(ended_turns(), [turn.as_str()]);
+                assert!(matches!(
+                    session.steer(turn, json!([]), "late", vec![]).await,
+                    Err(AntigravityError::InputGone)
+                ));
+
+                session.close().await.unwrap();
+                let prompts = harness
+                    .calls()
+                    .into_iter()
+                    .filter(|frame| frame["method"] == "session/prompt")
+                    .map(|frame| frame["id"].as_u64().unwrap())
+                    .collect::<Vec<_>>();
+                assert_eq!(prompts.len(), 3);
+                assert_eq!(remaining, BTreeMap::from([(prompts[2], Purpose::Prompt)]));
+
+                harness.stop().await;
+            })
+            .await;
     }
 
     #[tokio::test]
