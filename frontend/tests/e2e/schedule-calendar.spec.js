@@ -145,7 +145,8 @@ test("the month stays whole at the largest interface size", { tag: ["@all-viewpo
 
   // Each part keeps its words whole and its own place.
   const toolbar = await shared.locator(".toolbar").evaluate((element) => {
-    const parts = [...element.querySelectorAll("h3 > span, .today, .legend span")];
+    const title = element.querySelector("caffold-month-picker").shadowRoot.querySelector(".words");
+    const parts = [title, ...element.querySelectorAll(".legend span")];
     const boxes = parts.map((part) => part.getBoundingClientRect());
     const apart = (a, b) => a.right <= b.left + 0.5 || a.bottom <= b.top + 0.5;
     return {
@@ -398,13 +399,87 @@ test("the calendar keeps its month across screens and a reload returns to this o
   await expect(shared.locator("h3")).toHaveText("January 2027");
   await expect.poll(() => state.requests.length).toBe(reads + 1);
 
-  await shared.getByRole("button", { name: "Today" }).click();
+  await shared.locator("h3 button").click();
+  await picker(shared).getByRole("button", { name: "Today" }).click();
   await expect(shared.locator("h3")).toHaveText("December 2026");
-  await expect(shared.locator('[aria-current="date"]')).toBeInViewport();
+  await expect(shared.locator('.day[aria-current="date"]')).toBeInViewport();
   await shared.getByRole("button", { name: "Previous month" }).click();
   await expect(shared.locator("h3")).toHaveText("November 2026");
   await page.reload();
   await expect(shared.locator("h3")).toHaveText("December 2026");
+});
+
+test("the title opens a year of months to go to, with the way back to today", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: page.viewportSize().width, height: 420 });
+  await mockScheduleCalendar(page);
+  await page.goto("/bots/calendar");
+  const shared = calendar(page);
+  const title = shared.locator("h3");
+  const panel = picker(shared);
+  const month = (name) => panel.getByRole("button", { name, exact: true });
+  await expect(shared.locator(".item").first()).toBeVisible();
+
+  await title.click();
+  await expect(panel.locator(".year > span")).toHaveText("2026");
+  await expect(panel.locator(".months button")).toHaveText(
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+  await expect(month("December 2026")).toHaveAttribute("aria-pressed", "true");
+  await expect(month("December 2026")).toHaveAttribute("aria-current", "date");
+  expect(await placement(shared)).toEqual({ below: true, aligned: true, whole: true });
+  await captureReviewScreenshot(page, testInfo, "month-picker");
+
+  // Turning the year leaves the month on screen as it is.
+  await panel.getByRole("button", { name: "Next year" }).click();
+  await expect(panel.locator(".year > span")).toHaveText("2027");
+  await expect(panel.locator('[aria-pressed="true"], [aria-current]')).toHaveCount(0);
+  await expect(title).toHaveText("December 2026");
+
+  await month("March 2027").click();
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText("March 2027");
+  await expect(date(shared, "Monday, March 8")).toHaveAccessibleName(/Upcoming: 3/);
+
+  await title.click();
+  await expect(month("March 2027")).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: "Previous year" }).click();
+  await expect(month("December 2026")).toHaveAttribute("aria-current", "date");
+  await expect(month("December 2026")).toHaveAttribute("aria-pressed", "false");
+  await expect(month("December 2026")).toHaveCSS("font-weight", "600");
+  await expect(month("November 2026")).toHaveCSS("font-weight", "400");
+
+  // It opens on the year of the month on screen again.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await title.click();
+  await expect(panel.locator(".year > span")).toHaveText("2027");
+
+  await panel.getByRole("button", { name: "Today" }).click();
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText("December 2026");
+  await expect(shared.locator('.day[aria-current="date"]')).toBeInViewport({ ratio: 1 });
+});
+
+test("the month picker stays whole at the largest interface size, from right to left too", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem("caffold:settings", JSON.stringify({
+    interfaceScalePercent: 120,
+    themeMode: "dark",
+  })));
+  await mockScheduleCalendar(page);
+  await page.goto("/bots/calendar");
+  const shared = calendar(page);
+  await expect(shared.locator(".item").first()).toBeVisible();
+  await shared.locator("h3 button").click();
+  // A phone without room for it beside the title moves it over.
+  const whole = { below: true, aligned: page.viewportSize().width > 400, whole: true };
+  expect(await placement(shared)).toEqual(whole);
+  await captureReviewScreenshot(page, testInfo, "month-picker-largest");
+
+  await setPageDisplayLocale(page, "ar");
+  await expect(picker(shared).getByRole("button", { name: "السنة السابقة" })).toBeVisible();
+  await expect.poll(() => placement(shared)).toEqual(whole);
+  const arrows = picker(shared).locator(".year .icon");
+  expect((await arrows.first().boundingBox()).x).toBeGreaterThan((await arrows.last().boundingBox()).x);
+  for (const arrow of await arrows.all()) await expect(arrow).toHaveCSS("scale", "-1 1");
 });
 
 test("an open row follows its reservation as it becomes a run", { tag: "@server-changes" }, async ({ page }) => {
@@ -577,7 +652,7 @@ test("only a month without an answer looks like it is loading", { tag: "@server-
   const shared = calendar(page);
   const month = shared.locator(".month");
   const title = shared.locator("h3");
-  const words = title.locator("span");
+  const words = title.locator(".words");
   const loading = title.locator("caffold-loading-text");
   await expect.poll(() => held.length).toBe(1);
   await expect(loading).toHaveText("December 2026");
@@ -606,7 +681,7 @@ test("only a month without an answer looks like it is loading", { tag: "@server-
   await expect(loading).toHaveText("January 2027");
   await expect(loading).toHaveCSS("opacity", "1");
   const place = () => shared.evaluate(({ shadowRoot }) =>
-    ["h3", ".today", ".legend"].map((part) => {
+    ["caffold-month-picker", ".step:nth-of-type(2)", ".legend"].map((part) => {
       const { left, top, width, height } = shadowRoot.querySelector(part).getBoundingClientRect();
       return [left, top, width, height];
     }));
@@ -621,7 +696,9 @@ test("only a month without an answer looks like it is loading", { tag: "@server-
     const calendar = document.createElement("caffold-schedule-calendar");
     document.body.append(calendar);
     await calendar.updateComplete;
-    const parts = [...calendar.shadowRoot.querySelectorAll("h3 > *")]
+    const picker = calendar.shadowRoot.querySelector("caffold-month-picker");
+    await picker.updateComplete;
+    const parts = [...picker.shadowRoot.querySelectorAll(".trigger > *")]
       .map((part) => [part.localName, getComputedStyle(part).opacity]);
     calendar.remove();
     return parts;
@@ -737,6 +814,77 @@ test("a Bot's own calendar opens from Automation, whatever the shared one shows"
   await expect(own.locator("h3")).toHaveText("December 2026");
 });
 
+test("the month picker opens over a Bot's own calendar and closes before it", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await mockScheduleCalendar(page, { schedules: versions() });
+  await page.goto("/bots/pm");
+  const automation = page.locator("caffold-bot-automation");
+  await automation.locator(".tool").click();
+  await automation.getByRole("button", { name: "Schedule calendar" }).click();
+  const own = automation.locator("caffold-schedule-calendar");
+  const month = automation.getByRole("dialog", { name: "Schedule calendar" });
+  const title = own.locator("h3 button");
+  await expect(date(own, "Thursday, December 24")).toHaveAccessibleName(/Runs: 1/);
+  await waitForDialogMotion(month);
+
+  await title.press("Enter");
+  expect(await placement(own)).toEqual({ below: true, aligned: true, whole: true });
+  await captureReviewScreenshot(page, testInfo, "own-month-picker");
+
+  await picker(own).getByRole("button", { name: "Next year" }).press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(picker(own)).toBeHidden();
+  await expect(month).toBeVisible();
+  await expect(title).toBeFocused();
+
+  await title.press("Enter");
+  await picker(own).getByRole("button", { name: "January 2026" }).press("Enter");
+  await expect(own.locator("h3")).toHaveText("January 2026");
+  await expect(title).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(month).toBeHidden();
+});
+
+test("the keyboard reaches the month picker and what is in it", { tag: "@server-steady" }, async ({ page }) => {
+  await mockScheduleCalendar(page, { schedules: versions() });
+  await page.goto("/bots/calendar");
+  const shared = calendar(page);
+  const title = shared.locator("h3 button");
+  const panel = picker(shared);
+  await expect(shared.locator(".item").first()).toBeVisible();
+
+  await title.press("Enter");
+  await expect(panel).toBeVisible();
+  for (const name of ["Previous year", "Next year", "January 2026"]) {
+    await page.keyboard.press("Tab");
+    await expect(panel.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press("Space");
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText("January 2026");
+  await expect(title).toBeFocused();
+
+  await title.press("Enter");
+  const today = panel.getByRole("button", { name: "Today" });
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 14; i++) await page.keyboard.press("Tab");
+  await expect(today).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("December 2026");
+  await expect(title).toBeFocused();
+
+  await activateActionHintIntoPopover(page, "Choose month");
+  await chooseHint(page, popoverActionHintDialog(page), "Next year");
+  await expect(panel.locator(".year > span")).toHaveText("2027");
+  await page.keyboard.press("f");
+  await chooseHint(page, popoverActionHintDialog(page), "May 2027");
+  await expect(panel).toBeHidden();
+  await expect(title).toHaveText("May 2027");
+
+  await activateActionHintIntoPopover(page, "Choose month");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+});
+
 test("the keyboard reaches the dates and what opens from them", { tag: "@server-steady" }, async ({ page }) => {
   await mockScheduleCalendar(page, { schedules: versions() });
   await page.goto("/bots/calendar");
@@ -744,7 +892,8 @@ test("the keyboard reaches the dates and what opens from them", { tag: "@server-
   await expect(shared.locator(".item").first()).toBeVisible();
   await activateActionHint(page, "Next month");
   await expect(shared.locator("h3")).toHaveText("January 2027");
-  await activateActionHint(page, "Today");
+  await activateActionHintIntoPopover(page, "Choose month");
+  await chooseHint(page, popoverActionHintDialog(page), "Today");
   await expect(date(shared, "Thursday, December 24")).toHaveAccessibleName(/Runs: 1/);
   await activateActionHint(page, "Thursday, December 24, Runs: 1");
   await expect(dayDialog(page)).toBeVisible();
@@ -779,6 +928,10 @@ test("the keyboard reaches the Bot filter and a Bot's own calendar", { tag: "@se
   const hints = page.locator("caffold-bot-automation .action-hint-dialog[open]");
   await chooseHint(page, hints, "Next month");
   await expect(own.locator("h3")).toHaveText("January 2027");
+  await page.keyboard.press("f");
+  await chooseHint(page, hints, "Choose month");
+  await chooseHint(page, popoverActionHintDialog(page), "Today");
+  await expect(own.locator("h3")).toHaveText("December 2026");
 });
 
 test("a link in a request leaves the calendar with its windows closed", { tag: "@server-steady" }, async ({ page }) => {
@@ -799,6 +952,26 @@ function calendar(page) {
 
 function date(owner, name) {
   return owner.locator(`.day[aria-label^="${name}"]`);
+}
+
+function picker(owner) {
+  return owner.locator("caffold-month-picker .panel");
+}
+
+// Whether the month picker hangs from the title, starts with it, and shows all
+// it holds.
+function placement(owner) {
+  return owner.locator("caffold-month-picker").evaluate((element) => {
+    const [trigger, panel] = [".trigger", ".panel"].map((part) => element.shadowRoot.querySelector(part));
+    const [title, box] = [trigger, panel].map((part) => part.getBoundingClientRect());
+    const start = getComputedStyle(element).direction === "rtl" ? "right" : "left";
+    return {
+      below: box.top >= title.bottom && box.top - title.bottom < 8,
+      aligned: Math.abs(box[start] - title[start]) < 1,
+      whole: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        && panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
+    };
+  });
 }
 
 // How far a date stands from the middle of its cell.

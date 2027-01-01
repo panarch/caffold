@@ -4,9 +4,11 @@ import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { ScheduleCalendar } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   displayLocale,
   forDisplayLocale,
@@ -22,11 +24,15 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
-import "#components/loading-text.js";
 import { itemsByDay, type ScheduleItem } from "../../schedule-days.js";
 import { copy } from "./schedule-calendar.locale.js";
 import "./schedule-calendar/components/day.js";
 import type { CaffoldScheduleDay } from "./schedule-calendar/components/day.js";
+import "./schedule-calendar/components/month-picker.js";
+import {
+  type CaffoldMonthPicker,
+  monthTitle,
+} from "./schedule-calendar/components/month-picker.js";
 import {
   dayAfter,
   dayKey,
@@ -43,10 +49,6 @@ import compactIconButton from "#app/component-styles/compact-icon-button.css.js"
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./schedule-calendar.css.js";
 
-const monthTitle = forDisplayLocale(
-  (locale) =>
-    new Intl.DateTimeFormat(locale, { year: "numeric", month: "long" }),
-);
 const weekdayName = forDisplayLocale(
   (locale) => new Intl.DateTimeFormat(locale, { weekday: "short" }),
 );
@@ -76,7 +78,6 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
   static override styles = [
     scopedStyle(compactIconButton, ".step"),
     scopedStyle(actionIcon, ".icon"),
-    scopedStyle(buttonStyle, ".today"),
     scopedStyle(buttonStyle, ".retry"),
     scopedStyle(busySpin, ".retry.is-busy > .icon"),
     styles,
@@ -110,6 +111,7 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
 
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
+  private readonly picker = new DrawnRef<CaffoldMonthPicker>(this);
   private readonly view = new DrawnRef<HTMLElement>(this);
   private readonly weeks = new DrawnRef<HTMLElement>(this);
   private readonly day = new DrawnRef<CaffoldScheduleDay>(this);
@@ -137,7 +139,10 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull) {
-    return this.hints.scope(pull);
+    return mergeActionHintScopes(
+      this.hints.scope(pull),
+      this.picker.value?.actionHintScope(pull),
+    );
   }
 
   scrollSurfaceScope(pull: ScrollSurfacePull) {
@@ -145,7 +150,10 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
   }
 
   keyboardNavigationContexts(covers?: CaffoldContentDialog) {
-    return this.day.value?.keyboardNavigationContexts(covers) ?? [];
+    return mergeKeyboardNavigationContexts(
+      this.picker.value?.keyboardNavigationContexts(),
+      this.day.value?.keyboardNavigationContexts(covers),
+    );
   }
 
   // Closes the list of a day for what opens in its place, and hands over the
@@ -197,10 +205,8 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
     const today = dayKey(new Date());
     const { days, open } = this;
     const loading = !(this.answer || this.read.failed);
-    const title = monthTitle().format(this.month);
     const previous = message(copy.previousMonth);
     const next = message(copy.nextMonth);
-    const thisMonth = message(copy.today);
 
     return html`
       <div class="calendar">
@@ -217,10 +223,13 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
             })}
             @click=${() => this.turnTo(monthAfter(this.month, -1))}
           >${inlineIcon("ChevronLeft", "", "icon")}</button>
-          <h3 aria-live="polite" ?data-loading=${loading}>
-            <span>${title}</span>
-            ${loading ? html`<caffold-loading-text aria-hidden="true">${title}</caffold-loading-text>` : nothing}
-          </h3>
+          <caffold-month-picker
+            ${drawn(this.picker)}
+            .month=${this.month}
+            .loading=${loading}
+            @caffold:month-choice=${({ detail }: CustomEvent<Date>) => this.turnTo(detail)}
+            @caffold:show-today=${this.showToday}
+          ></caffold-month-picker>
           <button
             type="button"
             class="step"
@@ -233,16 +242,6 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
             })}
             @click=${() => this.turnTo(monthAfter(this.month, 1))}
           >${inlineIcon("ChevronRight", "", "icon")}</button>
-          <button
-            type="button"
-            class="today"
-            ${this.hints.button({
-              id: "today",
-              label: thisMonth,
-              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-            })}
-            @click=${this.showToday}
-          >${thisMonth}</button>
           <div class="legend">
             <span class="runs">${message(copy.runs)}</span>
             <span class="reservations">${message(copy.reservations)}</span>
@@ -439,6 +438,7 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
     this.subscription = null;
     this.read.stop();
     window.clearInterval(this.clock);
+    this.picker.value?.close();
     this.day.value?.dismiss();
   }
 }

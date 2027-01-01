@@ -1,0 +1,152 @@
+h3 {
+  margin: 0;
+  font-size: var(--interface-heading-font-size);
+  font-weight: 600;
+  line-height: var(--interface-line-height);
+  white-space: nowrap;
+}
+
+.trigger {
+  position: relative;
+  anchor-name: --month-picker-trigger;
+  display: grid;
+  align-items: center;
+  min-height: var(--interface-compact-visual-size);
+  padding: 0 var(--interface-space-2);
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.trigger::before {
+  position: absolute;
+  inset: calc(0px - var(--interface-compact-hit-outset)) 0;
+  content: "";
+}
+
+.trigger > * {
+  grid-area: 1 / 1;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+h3:has(~ .panel:popover-open) .trigger {
+  background: var(--layer-tint-hover);
+}
+
+@media (hover: hover) {
+  .trigger:hover {
+    background: var(--layer-tint-hover);
+  }
+}
+
+/* A month without an answer has the loading text over its title. The title
+   shows until that text comes in, also when both are drawn at once. */
+h3[data-loading] {
+  --loading-text-delay: 180ms;
+
+  .words {
+    opacity: 0;
+    transition: opacity 150ms var(--loading-text-delay);
+
+    @starting-style {
+      opacity: 1;
+    }
+  }
+}
+
+.panel {
+  position: fixed;
+  inset: auto;
+  position-anchor: --month-picker-trigger;
+  position-area: block-end span-inline-end;
+  box-sizing: border-box;
+  width: min(16.5rem, calc(100vw - 1.5rem));
+  max-height: calc(100% - 2 * var(--interface-space-2));
+  margin-block: var(--interface-space-2);
+  margin-inline: 0 var(--interface-space-4);
+  padding: var(--interface-space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
+  font-size: var(--task-list-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.panel button {
+  display: grid;
+  place-items: center;
+  min-height: var(--interface-row-size);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The month on screen has a background of its own, so focus draws a ring. */
+.panel button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .panel button:hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.year {
+  display: grid;
+  grid-template-columns:
+    var(--interface-row-size) minmax(0, 1fr)
+    var(--interface-row-size);
+  align-items: center;
+  font-weight: 600;
+  text-align: center;
+}
+
+:host(:dir(rtl)) .year .icon {
+  scale: -1 1;
+}
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--interface-space-1);
+  margin-block: var(--interface-space-2);
+}
+
+.months [aria-pressed="true"] {
+  background: var(--control-hover-bg);
+}
+
+.months [aria-current] {
+  font-weight: 600;
+}
+
+.foot {
+  padding-top: var(--interface-space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.panel .today {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-4);
+  width: 100%;
+  padding-inline: var(--interface-space-4);
+}

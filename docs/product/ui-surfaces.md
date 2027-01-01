@@ -187,6 +187,12 @@ schedule, in every month. **All bots** also takes in a Bot that gets its first
 schedule later. The calendar button in a Bot's Automation opens the same month
 for just that Bot, whatever the shared calendar shows.
 
+The arrows beside the month and year go to the month before and the one after.
+Select the month and year to open the twelve months of a year below it. The
+arrows there turn the year, and choosing a month goes to it. The month on screen
+has a background, and the current month is bold. **Today** at the bottom
+returns to the current month with today in view.
+
 Gray items are runs, on the day they were requested in the browser's time
 zone. Green items are upcoming runs. A schedule that runs several times a day
 takes one item for its runs and one for what is left, each with its count. A

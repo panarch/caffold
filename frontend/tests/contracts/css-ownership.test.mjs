@@ -77,6 +77,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/bots/components/(schedule)/run-outcome.css", "caffold-run-outcome"],
   ["pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.css", "caffold-schedule-calendar"],
   ["pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.css", "caffold-schedule-day"],
+  ["pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.css", "caffold-month-picker"],
   ["pages/(task-workspace)/bots/components/(schedule)/schedule-details.css", "caffold-schedule-details"],
   ["pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.css", "caffold-schedule-dialog"],
   ["pages/(task-workspace)/bots/components/(schedule)/schedule-items.css", "caffold-schedule-items"],
