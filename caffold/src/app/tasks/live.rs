@@ -342,7 +342,7 @@ impl TaskListLiveSource {
 
         Ok(task_list_event_stream(
             receivers,
-            projection.snapshot,
+            self.runtime.task_list_snapshot(projection.snapshot).await,
             self.store.clone(),
         ))
     }
