@@ -36,6 +36,38 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("a Task web preview link keeps the requested path, query and fragment", { tag: "@server-steady" }, async ({ page, context }) => {
+  const previewId = "7d3ec596-5133-4540-bb4b-6ca281834ccb";
+  const path = "views/a%20b.html?day=1&day=2&q=x%2By+z#morning";
+  const href = `/previews/${previewId}/${path}`;
+  const localUrl = "http://127.0.0.1:5241";
+  const url = `${localUrl}/${previewId}/`;
+  const row = { previewId, url, title: "Week", description: "" };
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: `[Week](${href})`,
+  });
+  await fixture.seedCompletedTask();
+  fixture.events = fixture.events.filter((event) => event.id !== "event_11_duplicate");
+  await context.route("**/api/previews", (route) => route.fulfill({
+    json: {
+      server: { localUrl, remote: { state: "off" } },
+      groups: [{ kind: "task", id: fixture.taskId, name: "Planner", items: [row] }],
+    },
+  }));
+  await context.route(`${url}**`, (route) => route.fulfill({ contentType: "text/html", body: '<p id="morning">Morning</p>' }));
+  await page.goto(`/tasks/${fixture.taskId}`);
+
+  const link = page.locator(".task-assistant-message").getByRole("link", { name: "Week" });
+  await expect(link).toHaveAttribute("href", href);
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const destination = await opened;
+  await expect(destination).toHaveURL(url + path);
+  await expect(destination.locator("#morning")).toBeVisible();
+  expect(await destination.evaluate(() => document.referrer)).toBe("");
+  await expect(page).toHaveURL(`/tasks/${fixture.taskId}`);
+});
+
 test("fits local Markdown images between the headings and keeps ordinary file links", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const folder = `planner/.caffold/images-${testInfo.testId}`;
   const directory = repositoryPath("frontend/tests/e2e/fixtures/home/src", folder);

@@ -421,14 +421,15 @@ workspace, which owns `caffold-update-task-dialog` and hands the Task it starts
 to the Tasks page's `startTaskCreation`, as Start Task does.
 
 For each browser or PWA navigation the server checks the device cookie
-before selecting a document. A registered browser receives the application
-at the requested URL. A browser without a valid session receives a generic
+before selecting a document. A registered browser receives the workspace
+or the [web preview link document](navigation.md#application-route-boundary)
+for the requested URL. A browser without a valid session receives a generic
 entry document with inline registration instructions in the browser language.
 The entry checks `HEAD /api/auth/session` without caching. A 401 opens the
 form, a connection failure offers a retry and a 204 reloads the same URL.
 After pairing, that check confirms the browser accepted its cookie.
 
-The server owns its name and icon, and the authenticated document's head shows them: the
+The server owns its name and icon, and the workspace document's head shows them: the
 title, the `application-name` and `apple-mobile-web-app-title` names, the
 `caffold-server-icon` meta, and the `icon` and `apple-touch-icon` links.
 `server-identity.js` reads and writes that head. The page the server renders

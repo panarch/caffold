@@ -56,7 +56,7 @@ async fn bot_list(
     state
         .task_runtime
         .previews
-        .list(&task, Some(host(&headers)))
+        .list(&task, host(&headers))
         .await
         .map(Json)
 }
@@ -81,7 +81,7 @@ async fn task_list(
     state
         .task_runtime
         .previews
-        .list(&id, Some(host(&headers)))
+        .list(&id, host(&headers))
         .await
         .map(Json)
 }

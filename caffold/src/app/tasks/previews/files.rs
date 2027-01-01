@@ -47,10 +47,9 @@ pub(super) fn serve(
 async fn file(State((root, store)): State<(PathBuf, TaskStore)>, uri: Uri) -> Response {
     let result = tokio::task::spawn_blocking(move || read(&root, &store, uri.path())).await;
 
-    match result {
-        Ok(Ok((mime, bytes))) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
-        Ok(Err(code)) => code.into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    match result.unwrap_or(Err(StatusCode::INTERNAL_SERVER_ERROR)) {
+        Ok((mime, bytes)) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
+        Err(code) => (code, code.to_string()).into_response(),
     }
 }
 
@@ -217,7 +216,9 @@ mod tests {
 
         store.transaction(|t| t.delete_preview(&id)).unwrap();
         assert_eq!(client.get(&url).send().await.unwrap().status(), 404);
-        assert_eq!(client.get(&asset).send().await.unwrap().status(), 404);
+        let missing = client.get(&asset).send().await.unwrap();
+        assert_eq!(missing.status(), 404);
+        assert_eq!(missing.text().await.unwrap(), "404 Not Found");
         shutdown.send(()).unwrap();
     }
 }

@@ -26,7 +26,7 @@ export interface PreviewCatalog {
 
 export const previewCatalogPath = "/api/previews";
 
-export async function readPreviewCatalog(signal: AbortSignal) {
+export async function readPreviewCatalog(signal?: AbortSignal) {
   const catalog = await requestJson<PreviewCatalog>(
     previewCatalogPath,
     {},

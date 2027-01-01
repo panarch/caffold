@@ -1151,6 +1151,7 @@ function isCaffoldApplicationPath(value: string) {
     path.startsWith("/bots/") ||
     path === "/notes" ||
     path.startsWith("/notes/") ||
+    path.startsWith("/previews/") ||
     path === "/settings" ||
     path.startsWith("/settings/") ||
     path === "/api" ||

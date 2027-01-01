@@ -1783,10 +1783,12 @@ accept no owner or directory argument.
 | `delete_preview` | `previewId` | The ID and `filesRemoved` after serving stops |
 
 Each entry has `previewId`, `title`, `description`, an absolute `directoryPath`
-and the current `url`. A null URL carries an `unavailable` explanation.
-The agent writes `index.html` and relative assets directly under that path,
-then shares a descriptive link. An existing entry needs no further tool call
-when only the files change.
+and a root-relative `url` of the form `/previews/<previewId>/`. The agent
+writes `index.html` and relative assets in the directory and shares the URL
+in a descriptive Markdown link. It can append a page such as
+`views/week.html?day=1#morning`. The [preview server](security-and-approvals.md#static-previews)
+address is resolved when the browser opens the link. An existing entry
+needs no further tool call when only the files change.
 
 The shared previews directory is an extra runtime workspace root for Codex
 and Muse. Claude receives it through `--add-dir` when its process starts.

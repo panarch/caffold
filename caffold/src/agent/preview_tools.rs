@@ -10,15 +10,14 @@ pub(crate) fn definitions() -> Vec<Value> {
         tool(
             "create_preview",
             "Create a static preview for this conversation. Write index.html and relative \
-             assets in directoryPath. Share a descriptive Markdown link to url. \
-             Do not start a server. If url is null, report why and retry list_previews.",
+             assets in directoryPath. Do not start a server.",
             json!({ "title": title, "description": description }),
             &["title"],
         ),
         tool(
             "list_previews",
-            "List this conversation's previews with directoryPath and the current url. \
-             Edit files there without publishing. Localhost links work only on the host.",
+            "List this conversation's previews with directoryPath and url. \
+             Edit files there without publishing.",
             json!({}),
             &[],
         ),
@@ -39,6 +38,15 @@ pub(crate) fn definitions() -> Vec<Value> {
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    let mut description = description.to_owned();
+    if name != "delete_preview" {
+        description.push_str(
+            " Share url as a descriptive Markdown link. Keep the leading slash and do not add a \
+             scheme or host. For a specific page, append a relative path, query or fragment \
+             (for example, views/week.html?day=1#morning).",
+        );
+    }
+
     json!({
         "name": name,
         "description": description,
@@ -120,6 +128,20 @@ fn arguments(name: &str, args: &Value) -> Result<PreviewCall, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_returning_preview_entries_explain_how_to_link_a_page() {
+        for tool in definitions() {
+            let help = tool["description"].as_str().unwrap();
+            if tool["name"] == "delete_preview" {
+                assert!(!help.contains("Markdown link"));
+            } else {
+                assert!(help.contains("Markdown link"));
+                assert!(help.contains("do not add a scheme or host"));
+                assert!(help.contains("views/week.html?day=1#morning"));
+            }
+        }
+    }
 
     #[test]
     fn validates_only_the_declared_fields() {

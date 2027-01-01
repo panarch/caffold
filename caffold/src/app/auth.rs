@@ -872,6 +872,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn preview_navigation_requires_registration_and_keeps_the_workspace_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, auth) = local_router(RootedFs::new(dir.path()).unwrap()).unwrap();
+
+        for registered in [false, true] {
+            let mut request = Request::get("/previews/id/views/week.html?day=1");
+            if registered {
+                request = request.header(header::COOKIE, auth.test_cookie());
+            }
+
+            let response = app
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200);
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            if registered {
+                assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+            }
+
+            let body = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+            let html = std::str::from_utf8(&body).unwrap();
+            assert!(!html.contains("/assets/app.js"));
+            assert!(!html.contains("{{PREVIEW_COPY}}"));
+            assert_eq!(html.contains("readPreviewCatalog"), registered);
+            assert_eq!(html.contains("caffold auth pair"), !registered);
+        }
+    }
+
+    #[tokio::test]
     async fn entry_and_health_are_public_but_the_fallback_and_assets_require_a_device() {
         let dir = tempfile::tempdir().unwrap();
         let (app, _auth) = local_router(RootedFs::new(dir.path()).unwrap()).unwrap();
@@ -907,6 +938,7 @@ mod tests {
             "/api/auth/events",
             "/api/server/bootstrap",
             "/api/server/settings",
+            "/api/previews",
             "/api/task-store/status",
             "/api/live",
             "/api/tasks",
