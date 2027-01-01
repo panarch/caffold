@@ -102,8 +102,7 @@ test("scales visible Task controls without shrinking their touch targets", { tag
     "taskTitleFontSize",
     "popoverLabelFontSize",
     "popoverValueFontSize",
-    "worktreeGuideHeadingFontSize",
-    "worktreeGuideBodyFontSize",
+    "examplesFontSize",
   ]) {
     if (compact[key] === 0 || spacious[key] === 0) {
       continue;
@@ -136,12 +135,8 @@ test("scales visible Task controls without shrinking their touch targets", { tag
       "task detail values must use the compact Interface metadata tier",
     ).toBeCloseTo(metrics.popoverLabelFontSize, 1);
     expect(
-      metrics.worktreeGuideHeadingFontSize,
-      "the worktree guide heading must use the Interface heading tier",
-    ).toBeCloseTo(metrics.rootFontSize, 1);
-    expect(
-      metrics.worktreeGuideBodyFontSize,
-      "the worktree guide body must stay slightly quieter than Interface text",
+      metrics.examplesFontSize,
+      "the New Task examples must stay slightly quieter than Interface text",
     ).toBeCloseTo(metrics.rootFontSize * 0.875, 1);
   }
 
@@ -408,11 +403,7 @@ async function taskInterfaceMetrics(page) {
     );
     const popoverLabelFontSize = fontSize(popoverTerm);
     const popoverValueFontSize = fontSize(popoverValue);
-    const worktreeGuide = taskNew.shadowRoot.querySelector(".task-new-worktree-guide");
-    const worktreeGuideHeadingFontSize = fontSize(
-      worktreeGuide.querySelector("h2"),
-    );
-    const worktreeGuideBodyFontSize = fontSize(worktreeGuide);
+    const examplesFontSize = fontSize(taskNew.shadowRoot.querySelector(".task-examples"));
     const archiveHitTarget = verticalHitTarget(controls.archive);
     const archiveHitDebug = hitDebug(controls.archive);
     openPopover?.hidePopover();
@@ -436,8 +427,7 @@ async function taskInterfaceMetrics(page) {
       taskTitleFontSize: fontSize(taskTitle),
       popoverLabelFontSize,
       popoverValueFontSize,
-      worktreeGuideHeadingFontSize,
-      worktreeGuideBodyFontSize,
+      examplesFontSize,
       horizontalOverflow:
         document.documentElement.scrollWidth >
         document.documentElement.clientWidth,

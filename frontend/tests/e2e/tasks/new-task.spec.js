@@ -65,7 +65,7 @@ test("starts an empty New Task prompt at the app edge and follows the draft's la
 
 test("opens home and New Task without focusing the prompt", { tag: "@all-viewports" }, async ({
   page,
-}, testInfo) => {
+}) => {
   const scenario = await installTaskLoopFixture(page);
   await page.goto("/");
 
@@ -76,85 +76,22 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
     'caffold-tasks-page .task-new-form textarea[name="prompt"]',
   );
   await expect(homePrompt).toBeVisible();
-  const worktreeGuide = tasksPage.locator(".task-new-worktree-guide");
-  await expect(worktreeGuide).toBeVisible();
-  await expect(
-    worktreeGuide.getByRole("heading", {
-      name: "Work in an isolated worktree",
-    }),
-  ).toBeVisible();
-  await expect(worktreeGuide.locator("code")).toHaveText([
-    "Move this task into its own worktree.",
-    "Now review PR #123.",
+  const examples = tasksPage.locator(".task-examples");
+  await expect(examples.getByRole("heading", { name: "Ways to start a Task" })).toBeVisible();
+  await expect(examples.locator("p:visible")).toHaveText([
+    "In a separate worktree, fix the login error and open a PR.",
+    "Write a plan for adding search, then work through it step by step.",
+    "Make two designs for the settings page and show them in a preview.",
   ]);
-  await expect(worktreeGuide).toContainText(
-    "By default, Caffold prepares a clean worktree and leaves staged, unstaged, and untracked changes in your current checkout.",
+  const panelBox = await tasksPage.locator(".task-new-form .task-composer-panel").boundingBox();
+  const headingBox = await examples.locator("h3").boundingBox();
+  expect(headingBox.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+  expect(await examples.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // The examples start where the Composer's text does, inside its border.
+  const promptStart = await homePrompt.evaluate(
+    (el) => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft),
   );
-  await expect(worktreeGuide).toContainText(
-    "The same setup request also works in an existing task.",
-  );
-  await expect(worktreeGuide).toContainText(
-    "Need the current changes too? Say “Move this task and my current changes into an isolated worktree.”",
-  );
-  await expect(worktreeGuide.locator("strong")).toHaveCount(0);
-  expect(
-    await worktreeGuide
-      .locator("h2, .task-new-worktree-label")
-      .evaluateAll((elements) =>
-        elements.map((element) => getComputedStyle(element).fontWeight),
-      ),
-  ).toEqual(["400", "400", "400"]);
-
-  const guideAlignment = await page.evaluate(([composerElement, textareaElement, guideElement]) => {
-    const guideHeadingElement = guideElement.querySelector("h2");
-    const composer = composerElement.getBoundingClientRect();
-    const textarea = textareaElement.getBoundingClientRect();
-    const guide = guideElement.getBoundingClientRect();
-    const guideHeading = guideHeadingElement.getBoundingClientRect();
-    const composerStyle = getComputedStyle(composerElement);
-    const textareaStyle = getComputedStyle(textareaElement);
-    return {
-      composerLeft: composer.left,
-      composerRight: composer.right,
-      composerBorderLeft: Number.parseFloat(composerStyle.borderLeftWidth),
-      composerBorderRight: Number.parseFloat(composerStyle.borderRightWidth),
-      guideLeft: guide.left,
-      guideRight: guide.right,
-      guideContentLeft: guideHeading.left,
-      guideContentRight: guideHeading.right,
-      textareaContentLeft:
-        textarea.left + Number.parseFloat(textareaStyle.paddingLeft),
-      textareaContentRight:
-        textarea.right - Number.parseFloat(textareaStyle.paddingRight),
-    };
-  }, await elementHandles(tasksPage, [
-    ".task-new-form .task-composer-panel",
-    '.task-new-form textarea[name="prompt"]',
-    ".task-new-worktree-guide",
-  ]));
-  expect(guideAlignment.guideLeft).toBeCloseTo(guideAlignment.composerLeft, 1);
-  expect(guideAlignment.guideRight).toBeCloseTo(guideAlignment.composerRight, 1);
-  if (testInfo.project.name === "phone") {
-    // A phone stands the guide's text on the workspace's edge line, where the
-    // Composer's card stands.
-    expect(guideAlignment.guideContentLeft).toBeCloseTo(guideAlignment.composerLeft, 1);
-    expect(guideAlignment.guideContentRight).toBeCloseTo(guideAlignment.composerRight, 1);
-  } else {
-    expect(
-      Math.abs(
-        guideAlignment.guideContentLeft -
-          guideAlignment.textareaContentLeft -
-          guideAlignment.composerBorderLeft,
-      ),
-    ).toBeLessThanOrEqual(0.25);
-    expect(
-      Math.abs(
-        guideAlignment.guideContentRight -
-          guideAlignment.textareaContentRight +
-          guideAlignment.composerBorderRight,
-      ),
-    ).toBeLessThanOrEqual(0.25);
-  }
+  expect(Math.abs(promptStart - headingBox.x)).toBeLessThanOrEqual(1.25);
 
   await expect(homePrompt).not.toBeFocused();
 

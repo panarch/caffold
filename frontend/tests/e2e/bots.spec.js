@@ -228,6 +228,12 @@ test(
     expect(examplesBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
     expect(await workspace.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await examples.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The examples start where the Composer's text does, inside its border.
+    const promptStart = await composer.locator('textarea[name="prompt"]').evaluate(
+      el => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft),
+    );
+    const headingBox = await examples.locator("h3").boundingBox();
+    expect(Math.abs(promptStart - headingBox.x)).toBeLessThanOrEqual(1.25);
     await captureReviewScreenshot(page, testInfo, "bot-new");
   },
 );

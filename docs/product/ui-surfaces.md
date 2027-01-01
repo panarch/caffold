@@ -437,7 +437,8 @@ Global New owns:
 - model and agent selection, reasoning or effort, speed, and approval choices;
 - the prompt draft, attachments, and voice input;
 - the directory field above the Composer;
-- the setup-only isolated-worktree guide.
+- three example requests below the Composer: work in a separate worktree, a
+  plan, and a preview.
 
 Its header reads **New Task**.
 
