@@ -3,7 +3,7 @@ export const copy = {
   previewDescription: {
     en: "View and manage websites created by this bot.",
     ko: "이 봇이 만든 웹 시안을 확인하고 관리합니다.",
-    ja: "このボットが作成したウェブ案を確認・管理します。",
+    ja: "このボットが作成した Web 案を確認・管理します。",
     es: "Consulta y gestiona los diseños web de este bot.",
     "zh-Hans": "查看和管理此机器人创建的网页设计。",
     "zh-Hant": "查看並管理此機器人建立的網頁設計。",

@@ -278,7 +278,7 @@ serve_on_tailnet() {
     say "Open Caffold from your other devices at ${url}."
     case "$(json_string preview "${answer}")" in
       ready|"") ;;
-      *) say "Remote previews are unavailable. Check the preview server and Tailscale Serve." ;;
+      *) say "Remote web previews are unavailable. Check the web preview server and Tailscale Serve." ;;
     esac
     return 0
   fi

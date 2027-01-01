@@ -4171,7 +4171,7 @@ test(
     await emitTaskDetailBootstrap(page, { ...detail, previewCount: 1 });
     const header = page.locator("caffold-bot-header");
     await header.locator('[popovertarget="info"]').click();
-    await header.getByRole("button", { name: "Previews (1)" }).click();
+    await header.getByRole("button", { name: "Web previews (1)" }).click();
     const link = header.getByRole("link", { name: "Calendar" });
     await expect(link).toHaveAttribute("href", url);
     await expect(link).toHaveAttribute("rel", "noreferrer");
@@ -4236,7 +4236,7 @@ test(
     const header = page.locator("caffold-bot-header");
     const trigger = header.locator('[popovertarget="info"]');
     await trigger.click();
-    const action = header.getByRole("button", { name: "Previews (1)" });
+    const action = header.getByRole("button", { name: "Web previews (1)" });
     const count = action.getByText("(1)", { exact: true });
     const muted = await action
       .locator(".description")
@@ -4335,7 +4335,7 @@ test(
     await page.evaluate((state) => {
       window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     }, { taskId, task, revision: 2, previewCount: 0 });
-    await expect(list.getByText("No previews yet")).toBeVisible();
+    await expect(list.getByText("No web previews yet")).toBeVisible();
     expect(reads).toBe(2);
     expect(await port.evaluate((node) => node.clientHeight)).toBe(singleHeight);
 
@@ -4380,7 +4380,7 @@ test(
     await emitTaskDetailBootstrap(page, { ...detail, previewCount: rows.length });
     const header = page.locator("caffold-bot-header");
     await header.locator('[popovertarget="info"]').click();
-    await header.getByRole("button", { name: "Previews (10)" }).click();
+    await header.getByRole("button", { name: "Web previews (10)" }).click();
     const list = header.locator("caffold-preview-dialog");
     await expect(list.getByRole("link")).toHaveCount(9);
     await expect(list.locator("caffold-copy-value")).toHaveCount(9);
@@ -4395,7 +4395,7 @@ test(
     ).toBeFocused();
 
     await setPageDisplayLocale(page, "ar");
-    await expect(list.getByRole("heading")).toHaveText("المعاينات");
+    await expect(list.getByRole("heading")).toHaveText("معاينات الويب");
     const arabicDelete = list.getByRole("button", { name: /حذف.*First/ });
     await expect(arabicDelete).toHaveAttribute("title", /حذف.*First/);
     await expect(arabicDelete).toHaveText("حذف");

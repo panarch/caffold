@@ -248,7 +248,7 @@ private func runTests() throws {
     var partial = readyTailscale
     partial.preview = .conflict
     try require(
-        partial.serveEnabled && partial.title.contains("Previews unavailable"),
+        partial.serveEnabled && partial.title.contains("Web previews unavailable"),
         "show a partial enable"
     )
     try require(readyTailscale.serveEnabled, "ready must turn the compact menu action off")
@@ -316,7 +316,7 @@ private func runTests() throws {
     var leftover = disabledTailscale
     leftover.preview = .ready
     try require(leftover.serveEnabled && leftover.canToggleServe, "allow retrying a partial disable")
-    try require(leftover.title.contains("Previews still on"), "show a leftover preview mapping")
+    try require(leftover.title.contains("Web previews still on"), "show a leftover preview mapping")
     try require(
         disabledTailscale.state == .serveOff,
         "the native menu must consume the canonical disabled response"
