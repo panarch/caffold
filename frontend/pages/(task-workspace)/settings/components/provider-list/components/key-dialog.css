@@ -1,0 +1,36 @@
+:host {
+  display: contents;
+}
+
+form {
+  display: grid;
+  align-content: start;
+  gap: var(--interface-space-3);
+}
+
+label {
+  font-size: var(--settings-field-label-size);
+  font-weight: 500;
+}
+
+input {
+  min-width: 0;
+  min-height: var(--settings-page-action-size);
+  padding: 0 var(--interface-control-padding-inline);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--settings-text-size);
+}
+
+input:focus-visible {
+  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+form caffold-settings-alert {
+  margin-top: var(--interface-space-3);
+}

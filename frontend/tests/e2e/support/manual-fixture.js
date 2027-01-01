@@ -714,10 +714,8 @@ export async function installManualSettings(page) {
         selected: "whisper",
         whisper: {
           model: "large-v3-turbo",
-          revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
           bytes: 1_624_555_275,
           installed: true,
-          loaded: true,
           downloading: false,
           downloadError: null,
         },
@@ -759,8 +757,8 @@ export async function installManualSettings(page) {
       json: {
         selected: "jev",
         criteria: MANUAL_DECISION_MODEL_RULES,
-        jev: { keyConfigured: true, lastCheck: { ok: true, message: null } },
-        openai: { keyConfigured: false, lastCheck: null },
+        jev: { keyConfigured: true },
+        openai: { keyConfigured: false },
       },
     }),
   );

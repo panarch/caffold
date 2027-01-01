@@ -3,6 +3,8 @@ import { actionHintDialog, enterActionHints } from "./support/action-hints.js";
 import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { formDialog } from "./support/form-dialog.js";
+import { providerStatus } from "./support/provider-list.js";
 import {
   captureReviewScreenshot,
   canonicalTaskState,
@@ -82,6 +84,10 @@ async function setup(page, { key = true, history = true, title = "🧭 나침반
     if (route.request().method() === "PUT") {
       const update = route.request().postDataJSON();
       config.visible = update.visible ?? config.visible;
+      for (const service of config.providers) {
+        if (service.provider === update.save?.provider) service.configured = true;
+        if (service.provider === update.remove) service.configured = false;
+      }
       return route.fulfill({ json: null });
     }
     return route.fulfill({ json: config });
@@ -359,13 +365,9 @@ test(
     await expect(list.locator(".contact").first()).toBeFocused();
     await list.getByRole("button", { name: "설정" }).click();
     const config = page.locator("caffold-settings-voice-chat-page");
-    await expect(config.locator(".settings-voice-provider")).toHaveCount(3);
-    const access = config.locator('[data-key="permissions"]');
-    await expect(access).toHaveCount(1);
-    await expect(config.locator(".settings-voice-provider").first().locator("dd").last()).toHaveText(
-      "Live와 Responses 쓰기 접근이 필요해요.",
-    );
-    await expect(config.locator('label[for="openai"]')).toHaveText("API 키 교체");
+    await expect(config.locator("caffold-settings-provider-list .row")).toHaveCount(3);
+    await expect(config.getByRole("radio")).toHaveCount(0);
+    await expect(providerStatus(config, "openai")).toHaveText("키 저장됨");
     await shot(page, info, "settings");
   },
 );
@@ -2247,8 +2249,7 @@ test(
     await page.goto("/bots/voice-chat");
     const settings = page.locator("caffold-settings-voice-chat-page");
     await expect(settings).toBeVisible();
-    await expect(settings.locator('label[for="openai"]')).toHaveText("API 키");
-    await expect(settings.locator('[data-key="permissions"] dd')).toHaveText("Live와 Responses 쓰기 접근이 필요해요.");
+    await expect(providerStatus(settings, "openai")).toHaveText("키 없음");
     await expect(settings.getByRole("switch")).toBeChecked();
     await settings.getByRole("switch").uncheck();
     await expect(settings.getByRole("switch")).not.toBeChecked();
@@ -2258,6 +2259,96 @@ test(
     await expect(
       page.locator("caffold-bot-navigator").getByRole("button", { name: "음성 대화" }),
     ).toHaveCount(0);
+  },
+);
+
+test(
+  "Voice Chat settings add, replace, and remove a provider's key in its dialogs",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    await setup(page, { history: false, key: false });
+    await page.goto("/settings/voice-chat");
+    const settings = page.locator("caffold-settings-voice-chat-page");
+    await settings.getByRole("button", { name: "OpenAI: 키 등록" }).click();
+    const dialog = formDialog(page, { name: "OpenAI API 키" });
+    await expect(dialog).toContainText("Live와 Responses 쓰기 접근이 필요합니다.");
+    await dialog.getByLabel("API 키", { exact: true }).fill("sk-e2e-secret");
+    await dialog.getByRole("button", { name: "저장" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(providerStatus(settings, "openai")).toHaveText("키 저장됨");
+    await expect(providerStatus(settings, "google")).toHaveText("키 없음");
+
+    const manage = settings.getByRole("button", { name: "OpenAI: 키 관리" });
+    await expect(manage).toBeFocused();
+    await manage.click();
+    await settings.getByRole("button", { name: "키 교체" }).click();
+    const replacement = dialog.getByLabel("새 API 키", { exact: true });
+    await expect(replacement).toHaveValue("");
+    await replacement.fill("sk-e2e-other-secret");
+    await dialog.getByRole("button", { name: "교체" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(manage).toBeFocused();
+
+    await manage.click();
+    await settings.getByRole("button", { name: "키 제거" }).click();
+    const confirm = formDialog(page, { name: "OpenAI API 키를 제거할까요?" });
+    await expect(confirm).toContainText("다시 쓰려면 새 키를 등록해야 합니다.");
+    await confirm.getByRole("button", { name: "제거" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(providerStatus(settings, "openai")).toHaveText("키 없음");
+  },
+);
+
+test(
+  "Voice Chat settings keep a refused key in its dialog with the reason",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    await setup(page, { history: false, key: false });
+    await page.route("**/api/voice-chat/settings", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({
+            status: 400,
+            json: { error: { code: "invalid_key", message: "The API key is not valid." } },
+          })
+        : route.fallback(),
+    );
+    await page.goto("/settings/voice-chat");
+    const settings = page.locator("caffold-settings-voice-chat-page");
+    await settings.getByRole("button", { name: "OpenAI: 키 등록" }).click();
+    const dialog = formDialog(page, { name: "OpenAI API 키" });
+    const key = dialog.getByLabel("API 키", { exact: true });
+    await key.fill("sk-e2e-secret");
+    await dialog.getByRole("button", { name: "저장" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("The API key is not valid.");
+    await expect(key).toHaveValue("sk-e2e-secret");
+    await expect(settings.getByText("음성 대화를 불러오지 못했습니다.")).toHaveCount(0);
+  },
+);
+
+test(
+  "leaving Voice Chat settings closes the key dialog with what was typed in it",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    await setup(page, { history: false, key: false });
+    await page.goto("/settings/name-and-icon");
+    const navigator = page.locator("caffold-settings-navigator");
+    await navigator.getByRole("button", { name: "음성 대화" }).click();
+    const settings = page.locator("caffold-settings-voice-chat-page");
+    const add = settings.getByRole("button", { name: "OpenAI: 키 등록" });
+    await add.click();
+    const dialog = formDialog(page, { name: "OpenAI API 키" });
+    const key = dialog.getByLabel("API 키", { exact: true });
+    await key.fill("sk-e2e-secret");
+
+    await page.goBack();
+    await expect(settings).toBeHidden();
+    await expect(dialog).toBeHidden();
+
+    await page.goForward();
+    await add.click();
+    await expect(key).toHaveValue("");
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(add).toBeFocused();
   },
 );
 

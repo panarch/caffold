@@ -85,4 +85,18 @@ export const copy = {
     ru: "Caffold вернул недействительные настройки модели утверждения.",
     ar: "أعاد Caffold إعدادات غير صالحة لنموذج الموافقة.",
   },
+  keySavedButCouldNotBeChecked: {
+    en: "The key was saved, but it could not be checked. {reason}",
+    ko: "키를 저장했지만 확인하지 못했습니다. {reason}",
+    ja: "キーを保存しましたが、確認できませんでした。{reason}",
+    es: "La clave se guardó, pero no se pudo comprobar. {reason}",
+    "zh-Hans": "密钥已保存，但无法验证。{reason}",
+    "zh-Hant": "金鑰已儲存，但無法驗證。{reason}",
+    pt: "A chave foi salva, mas não foi possível verificá-la. {reason}",
+    fr: "La clé a été enregistrée, mais n’a pas pu être vérifiée. {reason}",
+    de: "Der Schlüssel wurde gespeichert, konnte aber nicht geprüft werden. {reason}",
+    it: "La chiave è stata salvata, ma non è stato possibile verificarla. {reason}",
+    ru: "Ключ сохранён, но проверить его не удалось. {reason}",
+    ar: "حُفظ المفتاح، لكن تعذّر التحقق منه. {reason}",
+  },
 } satisfies Messages;

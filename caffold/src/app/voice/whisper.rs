@@ -59,7 +59,6 @@ enum ModelNode {
 #[derive(Clone, Default)]
 struct ModelSnapshot {
     downloading: bool,
-    loaded: bool,
     download_error: Option<String>,
 }
 
@@ -102,10 +101,8 @@ impl Whisper {
             .clone();
         WhisperSettings {
             model: self.spec.id.clone(),
-            revision: self.spec.revision.clone(),
             bytes: self.spec.bytes,
             installed: self.is_installed().await,
-            loaded: snapshot.loaded,
             downloading: snapshot.downloading,
             download_error: snapshot.download_error,
         }
@@ -345,7 +342,6 @@ impl Whisper {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = ModelSnapshot {
             downloading: matches!(lifecycle.node, ModelNode::Downloading { .. }),
-            loaded: matches!(lifecycle.node, ModelNode::Loaded(_)),
             download_error: lifecycle.download_error.clone(),
         };
         previous
@@ -411,7 +407,6 @@ fn model_write_error(error: io::Error) -> String {
 
 struct ModelSpec {
     id: String,
-    revision: String,
     filename: String,
     url: String,
     sha256: String,
@@ -422,7 +417,6 @@ impl ModelSpec {
     fn large_v3_turbo() -> Self {
         Self {
             id: MODEL_ID.to_string(),
-            revision: MODEL_REVISION.to_string(),
             filename: MODEL_FILENAME.to_string(),
             url: format!(
                 "https://huggingface.co/ggerganov/whisper.cpp/resolve/{MODEL_REVISION}/{MODEL_FILENAME}"
@@ -593,7 +587,6 @@ mod tests {
     fn spec_for(url: String, body: &[u8]) -> ModelSpec {
         ModelSpec {
             id: "test-small".to_string(),
-            revision: "test-revision".to_string(),
             filename: "model.bin".to_string(),
             url,
             sha256: format!("{:x}", Sha256::digest(body)),
@@ -646,6 +639,10 @@ mod tests {
             installed_model(temp.path(), engine),
             unreachable_endpoints(),
         )
+    }
+
+    async fn model_is_loaded(whisper: &Whisper) -> bool {
+        matches!(whisper.lifecycle.lock().await.node, ModelNode::Loaded(_))
     }
 
     fn model_dir_entries(temp: &TempDir) -> Vec<String> {
@@ -729,7 +726,7 @@ mod tests {
         let engine = Arc::new(FakeEngine::default());
         let service = installed_service(&temp, engine.clone());
 
-        assert!(!service.settings().await.unwrap().whisper.loaded);
+        assert!(!model_is_loaded(&service.inner.whisper).await);
         let (first, second) = tokio::join!(
             service.transcribe(short_recording()),
             service.transcribe(short_recording())
@@ -737,7 +734,7 @@ mod tests {
         assert_eq!(first.unwrap().text, "테스트 transcript");
         assert_eq!(second.unwrap().text, "테스트 transcript");
         assert_eq!(engine.loads.load(Ordering::SeqCst), 1);
-        assert!(service.settings().await.unwrap().whisper.loaded);
+        assert!(model_is_loaded(&service.inner.whisper).await);
         assert_eq!(model_dir_entries(&temp), ["model.bin", "model.bin.sha256"]);
     }
 
@@ -783,14 +780,14 @@ mod tests {
 
         assert_eq!(error.code, "voice_model_load_failed");
         assert!(!error.message.contains("damaged"));
-        assert!(!service.settings().await.unwrap().whisper.loaded);
+        assert!(!model_is_loaded(&service.inner.whisper).await);
 
         assert_eq!(
             service.transcribe(short_recording()).await.unwrap().text,
             "테스트 transcript"
         );
         assert_eq!(engine.loads.load(Ordering::SeqCst), 2);
-        assert!(service.settings().await.unwrap().whisper.loaded);
+        assert!(model_is_loaded(&service.inner.whisper).await);
     }
 
     #[tokio::test]
@@ -921,7 +918,7 @@ mod tests {
             "테스트 transcript"
         );
         let removed = removal.await.unwrap().unwrap();
-        assert!(!removed.whisper.loaded);
+        assert!(!model_is_loaded(&service.inner.whisper).await);
         assert!(!removed.whisper.installed);
         assert!(model_dir_entries(&temp).is_empty());
     }
@@ -938,7 +935,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(!switched.whisper.loaded);
+        assert!(!model_is_loaded(&service.inner.whisper).await);
         assert!(switched.whisper.installed);
 
         service
@@ -971,8 +968,8 @@ mod tests {
             transcription.await.unwrap().unwrap().provider,
             VoiceProvider::Whisper
         );
-        assert!(!switch.await.unwrap().unwrap().whisper.loaded);
-        assert!(!service.settings().await.unwrap().whisper.loaded);
+        switch.await.unwrap().unwrap();
+        assert!(!model_is_loaded(&service.inner.whisper).await);
     }
 
     #[tokio::test]
@@ -995,7 +992,7 @@ mod tests {
         release_load.send(()).unwrap();
 
         assert_eq!(transcription.await.unwrap().unwrap(), "테스트 transcript");
-        assert!(!whisper.settings().await.loaded);
+        assert!(!model_is_loaded(&whisper).await);
     }
 
     #[tokio::test]
@@ -1045,7 +1042,7 @@ mod tests {
 
         assert!(!installed.whisper.downloading);
         assert!(!loaded.whisper.downloading);
-        assert!(loaded.whisper.loaded);
+        assert!(model_is_loaded(&service.inner.whisper).await);
         assert_eq!(requests.load(Ordering::SeqCst), 0);
     }
 

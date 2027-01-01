@@ -6,6 +6,7 @@ import {
   storeDecisionModelKey,
 } from "#app/api.js";
 import {
+  directionalValue,
   displayFailure,
   type LocalizedText,
   localizedError,
@@ -19,14 +20,8 @@ export const DECISION_MODEL_PROVIDERS = Object.freeze([
 
 export type DecisionModelProvider = (typeof DECISION_MODEL_PROVIDERS)[number];
 
-export interface DecisionModelKeyCheck {
-  ok: boolean;
-  message: string | null;
-}
-
 export interface DecisionModelProviderSettings {
   keyConfigured: boolean;
-  lastCheck: DecisionModelKeyCheck | null;
 }
 
 export interface DecisionModelSettings {
@@ -44,7 +39,13 @@ export interface DecisionModelSettingsSnapshot {
   message: string;
   /** Why the server refused the last extra rules, shown beside the rules. */
   criteriaMessage: string;
+  /** What went wrong with the last key change, shown in the key's dialog. */
+  keyMessage: string;
 }
+
+// Where a failure is shown. One that leaves the settings out of date is the
+// page's to show, and a key's dialog shows its own as well.
+type FailurePlace = "page" | "criteria" | "key";
 
 const PHASES = Object.freeze({
   INACTIVE: "inactive",
@@ -62,8 +63,8 @@ const PHASE_EDGES = new Map<Phase, Set<Phase>>([
 
 /**
  * Sequences Settings → Approval Model reads and changes. The server owns the
- * choice, the keys, the rules, and what the last check of each key said; this
- * owner only decides which request is the current one.
+ * choice, the keys, and the rules, and tries a key as it saves it; this owner
+ * only decides which request is the current one.
  */
 export class DecisionModelSettingsLifecycle {
   private readonly requests: {
@@ -80,7 +81,7 @@ export class DecisionModelSettingsLifecycle {
   private settings: DecisionModelSettings | null = null;
   private fresh = false;
   private failure: Pick<Error, "message"> | null = null;
-  private failureBesideCriteria = false;
+  private failurePlace: FailurePlace = "page";
   snapshot: DecisionModelSettingsSnapshot;
 
   constructor({
@@ -156,14 +157,16 @@ export class DecisionModelSettingsLifecycle {
     return this.mutate(
       () => this.requests.saveCriteria(criteria),
       copy.rulesCouldNotBeSaved,
-      { refusalBesideCriteria: true },
+      "criteria",
     );
   }
 
+  /** A key the server saved and could not use leaves `keyMessage` saying so. */
   storeKey(provider: string, key: string) {
     return this.mutate(
       () => this.requests.storeKey(provider, key),
       copy.aPIKeyCouldNotBeSaved,
+      "key",
     );
   }
 
@@ -171,25 +174,41 @@ export class DecisionModelSettingsLifecycle {
     return this.mutate(
       () => this.requests.removeKey(provider),
       copy.aPIKeyCouldNotBeRemoved,
+      "key",
     );
   }
 
-  /** Resolves `true` only when the server accepted the change. */
+  /** The key's dialog closed, and what it said about a key goes with it. */
+  dismissKeyFailure() {
+    if (this.failurePlace !== "key" || !this.failure) return;
+    if (this.fresh) this.failure = null;
+    this.failurePlace = "page";
+    this.publish();
+  }
+
+  /**
+   * Resolves `true` only when the server accepted the change. Settings that
+   * are no longer current lock every change but a key's: its dialog is still
+   * open, and the answer to another try brings them up to date.
+   */
   private async mutate(
     request: () => Promise<unknown>,
     failureMessage: LocalizedText,
-    { refusalBesideCriteria = false } = {},
+    place: FailurePlace = "page",
   ) {
-    if (!this.active || !this.fresh || this.phase !== PHASES.IDLE) return false;
+    const known = place === "key" ? this.settings !== null : this.fresh;
+    if (!this.active || !known || this.phase !== PHASES.IDLE) return false;
 
     const operation = ++this.operation;
     this.transition(PHASES.MUTATING);
     this.failure = null;
     this.publish();
     try {
-      const settings = normalizeDecisionModelSettings(await request());
+      const answer = await request();
+      const settings = normalizeDecisionModelSettings(answer);
       if (!this.isCurrent(operation, PHASES.MUTATING)) return false;
       this.accept(settings);
+      this.reportKeyProblem(answer);
       this.transition(PHASES.IDLE);
       this.publish();
       return true;
@@ -200,11 +219,7 @@ export class DecisionModelSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.fail(
-        error,
-        failureMessage,
-        rejectedByServer && refusalBesideCriteria,
-      );
+      this.fail(error, failureMessage, place);
       this.transition(PHASES.IDLE);
       this.publish();
       return false;
@@ -220,10 +235,20 @@ export class DecisionModelSettingsLifecycle {
   private fail(
     error: unknown,
     fallback: LocalizedText,
-    besideCriteria = false,
+    place: FailurePlace = "page",
   ) {
     this.failure = displayFailure(error, fallback, { allowEmpty: true });
-    this.failureBesideCriteria = besideCriteria;
+    this.failurePlace = place;
+  }
+
+  // Only the answer to saving a key carries what trying it found.
+  private reportKeyProblem(answer: unknown) {
+    const { keyProblem } = answer as { keyProblem?: string | null };
+    if (!keyProblem) return;
+    this.failure = localizedError(copy.keySavedButCouldNotBeChecked, {
+      reason: directionalValue(keyProblem),
+    });
+    this.failurePlace = "key";
   }
 
   private transition(next: Phase) {
@@ -237,18 +262,20 @@ export class DecisionModelSettingsLifecycle {
   }
 
   private currentSnapshot(): DecisionModelSettingsSnapshot {
-    const failure = this.failure;
-    const besideCriteria = this.failureBesideCriteria;
+    const { failure, failurePlace: place, fresh } = this;
     return {
       settings: this.settings,
-      fresh: this.fresh,
+      fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
-      retry: this.phase === PHASES.IDLE && !this.fresh,
+      retry: this.phase === PHASES.IDLE && !fresh,
       get message() {
-        return besideCriteria ? "" : (failure?.message ?? "");
+        return place === "page" || !fresh ? (failure?.message ?? "") : "";
       },
       get criteriaMessage() {
-        return besideCriteria ? (failure?.message ?? "") : "";
+        return place === "criteria" && fresh ? (failure?.message ?? "") : "";
+      },
+      get keyMessage() {
+        return place === "key" ? (failure?.message ?? "") : "";
       },
     };
   }
@@ -292,23 +319,6 @@ function normalizeProviderSettings(
   payload: unknown,
 ): DecisionModelProviderSettings | null {
   const value = payload as Record<string, unknown> | null;
-  if (!value || typeof value !== "object") return null;
-  const check = (value.lastCheck ?? null) as Record<string, unknown> | null;
-  const validCheck =
-    check === null ||
-    (typeof check === "object" &&
-      typeof check.ok === "boolean" &&
-      (check.message === null ||
-        check.message === undefined ||
-        typeof check.message === "string"));
-  if (typeof value.keyConfigured !== "boolean" || !validCheck) return null;
-  return {
-    keyConfigured: value.keyConfigured,
-    lastCheck: check
-      ? {
-          ok: check.ok as boolean,
-          message: (check.message as string | null | undefined) ?? null,
-        }
-      : null,
-  };
+  if (typeof value?.keyConfigured !== "boolean") return null;
+  return { keyConfigured: value.keyConfigured };
 }

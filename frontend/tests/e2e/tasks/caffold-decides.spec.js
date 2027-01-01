@@ -5,6 +5,8 @@ import {
   installTaskApiFixture,
   taskDetailFixture,
 } from "../support/task-api-fixture.js";
+import { formDialog } from "../support/form-dialog.js";
+import { providerRow, providerStatus } from "../support/provider-list.js";
 import { emitTaskDetailBootstrap } from "../support/task-fixtures.js";
 
 const REVIEWED_MODE = "caffold:decides";
@@ -117,8 +119,8 @@ test("choosing a model and saving its key in Settings offers the mode under that
   const state = {
     selected: "jev",
     criteria: "",
-    jev: { keyConfigured: false, lastCheck: null },
-    openai: { keyConfigured: false, lastCheck: null },
+    jev: { keyConfigured: false },
+    openai: { keyConfigured: false },
   };
   const reviewer = () => (state.selected === "openai" ? "OpenAI" : "Jev");
   await installTaskApiFixture(page);
@@ -136,8 +138,8 @@ test("choosing a model and saving its key in Settings offers the mode under that
     return route.fulfill({ json: structuredClone(state) });
   });
   await page.route("**/api/decision-model/keys/openai", (route) => {
-    state.openai = { keyConfigured: true, lastCheck: { ok: true, message: null } };
-    return route.fulfill({ json: structuredClone(state) });
+    state.openai = { keyConfigured: true };
+    return route.fulfill({ json: { ...structuredClone(state), keyProblem: null } });
   });
 
   await page.goto("/tasks/new?cwd=src");
@@ -160,10 +162,12 @@ test("choosing a model and saving its key in Settings offers the mode under that
   await expect(decisionModel.getByRole("radio", { name: /Jev/ })).toBeChecked();
   await decisionModel.getByRole("radio", { name: /OpenAI/ }).click();
   await expect(decisionModel.getByRole("radio", { name: /OpenAI/ })).toBeChecked();
-  const openai = decisionModel.locator('section[data-provider="openai"]');
-  await openai.getByLabel("API key", { exact: true }).fill("sk-e2e-secret");
-  await openai.getByRole("button", { name: "Save key" }).click();
-  await expect(openai.getByRole("button", { name: "Remove key" })).toBeVisible();
+  await providerRow(decisionModel, "openai").getByRole("button").click();
+  const dialog = formDialog(page, { name: "OpenAI API key" });
+  await dialog.getByLabel("API key", { exact: true }).fill("sk-e2e-secret");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(providerStatus(decisionModel, "openai")).toHaveText("Key saved");
 
   await page.locator('button[data-workspace-mode="tasks"]').click();
 

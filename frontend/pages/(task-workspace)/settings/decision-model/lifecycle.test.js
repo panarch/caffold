@@ -4,7 +4,7 @@ import test from "node:test";
 import { DecisionModelSettingsLifecycle } from "./lifecycle.js";
 
 function provider(overrides = {}) {
-  return { keyConfigured: false, lastCheck: null, ...overrides };
+  return { keyConfigured: false, ...overrides };
 }
 
 function settings(overrides = {}) {
@@ -43,7 +43,7 @@ test("loading publishes the choice, each provider's key state, and the rules", a
       settings({
         selected: "openai",
         criteria: "Allow reads inside the worktree.",
-        openai: provider({ keyConfigured: true, lastCheck: { ok: true, message: null } }),
+        openai: provider({ keyConfigured: true }),
       }),
   });
 
@@ -56,11 +56,8 @@ test("loading publishes the choice, each provider's key state, and the rules", a
   assert.equal(latest.retry, false);
   assert.equal(latest.settings.selected, "openai");
   assert.equal(latest.settings.criteria, "Allow reads inside the worktree.");
-  assert.deepEqual(latest.settings.openai, {
-    keyConfigured: true,
-    lastCheck: { ok: true, message: null },
-  });
-  assert.deepEqual(latest.settings.jev, { keyConfigured: false, lastCheck: null });
+  assert.deepEqual(latest.settings.openai, { keyConfigured: true });
+  assert.deepEqual(latest.settings.jev, { keyConfigured: false });
 });
 
 test("a load failure offers a retry and keeps nothing stale", async () => {
@@ -154,11 +151,23 @@ test("rules the server refuses leave the page usable and say why", async () => {
   assert.equal(latest.message, "", "the reason stays beside the rules");
 });
 
-test("rules that never reached the server, and a refused key, are the page's failures", async () => {
+test("rules that never reached the server are the page's failure", async () => {
   const { lifecycle, snapshots } = lifecycleWith({
     saveCriteria: async () => {
       throw new Error("Failed to fetch");
     },
+  });
+  lifecycle.activate();
+  await settle();
+
+  assert.equal(await lifecycle.saveCriteria("Allow reads."), false);
+  assert.equal(snapshots.at(-1).message, "Failed to fetch");
+  assert.equal(snapshots.at(-1).criteriaMessage, "");
+  assert.equal(snapshots.at(-1).retry, true);
+});
+
+test("a refused key is the key dialog's to say, until it closes", async () => {
+  const { lifecycle, snapshots } = lifecycleWith({
     storeKey: async () => {
       throw Object.assign(new Error("Enter an API key."), { status: 400 });
     },
@@ -167,25 +176,48 @@ test("rules that never reached the server, and a refused key, are the page's fai
   await settle();
 
   assert.equal(await lifecycle.storeKey("openai", " "), false);
-  assert.equal(snapshots.at(-1).message, "Enter an API key.");
+  assert.equal(snapshots.at(-1).keyMessage, "Enter an API key.");
+  assert.equal(snapshots.at(-1).message, "");
   assert.equal(snapshots.at(-1).criteriaMessage, "");
 
-  assert.equal(await lifecycle.saveCriteria("Allow reads."), false);
-  assert.equal(snapshots.at(-1).message, "Failed to fetch");
-  assert.equal(snapshots.at(-1).criteriaMessage, "");
-  assert.equal(snapshots.at(-1).retry, true);
+  lifecycle.dismissKeyFailure();
+  assert.equal(snapshots.at(-1).keyMessage, "");
+  assert.equal(snapshots.at(-1).message, "");
 });
 
-test("storing a key goes to its provider and reports what checking it found", async () => {
+test("a key that never reached the server can be sent again, and leaves the page asking to retry", async () => {
+  const answers = [
+    async () => {
+      throw new Error("Failed to fetch");
+    },
+    async () => settings({ jev: provider({ keyConfigured: true }) }),
+  ];
+  const { lifecycle, snapshots } = lifecycleWith({
+    storeKey: () => answers.shift()(),
+  });
+  lifecycle.activate();
+  await settle();
+
+  assert.equal(await lifecycle.storeKey("jev", "ts-test"), false);
+  assert.equal(snapshots.at(-1).keyMessage, "Failed to fetch");
+  lifecycle.dismissKeyFailure();
+  assert.equal(snapshots.at(-1).message, "Failed to fetch");
+  assert.equal(snapshots.at(-1).retry, true);
+
+  assert.equal(await lifecycle.storeKey("jev", "ts-test"), true);
+  assert.equal(snapshots.at(-1).fresh, true);
+  assert.equal(snapshots.at(-1).message, "");
+});
+
+test("a key that was saved and could not be checked says so, and is saved", async () => {
   let stored = null;
   const { lifecycle, snapshots } = lifecycleWith({
     storeKey: async (provider, key) => {
       stored = { provider, key };
-      return settings({
-        openai: provider === "openai"
-          ? { keyConfigured: true, lastCheck: { ok: false, message: "OpenAI rejected the API key." } }
-          : { keyConfigured: false, lastCheck: null },
-      });
+      return {
+        ...settings({ openai: { keyConfigured: true } }),
+        keyProblem: "OpenAI rejected the API key.",
+      };
     },
   });
   lifecycle.activate();
@@ -197,15 +229,19 @@ test("storing a key goes to its provider and reports what checking it found", as
   assert.deepEqual(stored, { provider: "openai", key: "sk-test" });
   const latest = snapshots.at(-1);
   assert.equal(latest.settings.openai.keyConfigured, true);
-  assert.equal(latest.settings.openai.lastCheck.message, "OpenAI rejected the API key.");
   assert.equal(latest.settings.jev.keyConfigured, false);
+  assert.equal(latest.fresh, true);
+  assert.equal(
+    latest.keyMessage,
+    "The key was saved, but it could not be checked. OpenAI rejected the API key.",
+  );
 });
 
-test("removing a key forgets what its last check said", async () => {
+test("removing a key shows the provider without one", async () => {
   let removed = null;
   const { lifecycle, snapshots } = lifecycleWith({
     load: async () =>
-      settings({ jev: provider({ keyConfigured: true, lastCheck: { ok: true, message: null } }) }),
+      settings({ jev: provider({ keyConfigured: true }) }),
     removeKey: async (provider) => {
       removed = provider;
       return settings();
@@ -218,9 +254,7 @@ test("removing a key forgets what its last check said", async () => {
   await settle();
 
   assert.equal(removed, "jev");
-  const latest = snapshots.at(-1);
-  assert.equal(latest.settings.jev.keyConfigured, false);
-  assert.equal(latest.settings.jev.lastCheck, null);
+  assert.equal(snapshots.at(-1).settings.jev.keyConfigured, false);
 });
 
 test("a deactivated page ignores the answer it was still waiting for", async () => {
@@ -246,7 +280,7 @@ test("an unreadable payload is refused rather than shown", async () => {
   for (const payload of [
     { selected: "jev", criteria: "" },
     settings({ selected: "gemini" }),
-    settings({ openai: { keyConfigured: "yes", lastCheck: null } }),
+    settings({ openai: { keyConfigured: "yes" } }),
   ]) {
     const { lifecycle, snapshots } = lifecycleWith({ load: async () => payload });
 

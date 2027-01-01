@@ -419,8 +419,9 @@ ten is read; a statement the person wants held for longer belongs in the rules.
   bodies are never read, because the one for a rejected key can repeat part of
   it.
 - Saving a key asks its provider one trivial question so the page can say
-  whether it works. That answer is not persisted: a check from a previous run
-  says nothing about whether the provider is reachable now.
+  whether it works. Only the response to that save carries the result. It is
+  not kept: an earlier check says nothing about whether the provider is
+  reachable now.
 - Choosing a model, saving or removing a key, and writing the rules require a
   same-origin request.
 - With no key for the chosen model the mode is withheld, so nothing is sent and

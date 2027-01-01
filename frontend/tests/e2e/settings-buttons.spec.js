@@ -49,22 +49,9 @@ test("draws an icon button's icon above its surface at the icon size", { tag: "@
   expect(icon).toEqual({ width: iconSize, height: iconSize, onTop: true });
 });
 
-test("stands a key field and its buttons one height on the line they share", { tag: ["@desktop", "@phone"] }, async ({
+test("stands a field and the button on its line one height", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }) => {
-  await page.goto("/settings/voice");
-  const row = page.locator('caffold-settings-voice-page [data-provider="openai"] .settings-voice-key-row');
-  const field = row.locator("input");
-  const save = row.getByRole("button", { name: "Save key" });
-  await expect(save).toBeVisible();
-  const [fieldBox, saveBox] = await Promise.all([field.boundingBox(), save.boundingBox()]);
-  if (Math.abs(fieldBox.y - saveBox.y) < 1) {
-    expect(Math.abs(fieldBox.height - saveBox.height)).toBeLessThanOrEqual(0.5);
-  } else {
-    // A narrow page moves the buttons below the field; they keep the shared height.
-    expect(saveBox.height).toBeLessThan(fieldBox.height + 0.5);
-  }
-
   await page.goto("/settings/name-and-icon");
   const name = page.locator("caffold-settings-name-and-icon-page").getByLabel("Name", { exact: true });
   const nameSave = page.locator("caffold-settings-name-and-icon-page").getByRole("button", { name: "Save", exact: true });

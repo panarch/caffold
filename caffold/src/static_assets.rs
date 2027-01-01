@@ -525,6 +525,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/codex/page.locale.js"
         )))),
+        "pages/(task-workspace)/settings/components/provider-list.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/components/refresh-button.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2145,6 +2163,42 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/settings/components/detail-list.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-dialog.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.js"
             ))))
         }
         "pages/(task-workspace)/settings/components/refresh-button.css.js" => {
@@ -5450,6 +5504,9 @@ mod tests {
             "pages/(task-workspace)/settings/components/detail-list.css",
             "pages/(task-workspace)/settings/components/navigator.css",
             "pages/(task-workspace)/settings/components/navigator/components/item.css",
+            "pages/(task-workspace)/settings/components/provider-list.css",
+            "pages/(task-workspace)/settings/components/provider-list/components/key-dialog.css",
+            "pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.css",
             "pages/(task-workspace)/settings/components/refresh-button.css",
             "pages/(task-workspace)/settings/files/page.css",
             "pages/(task-workspace)/settings/fonts/page.css",
