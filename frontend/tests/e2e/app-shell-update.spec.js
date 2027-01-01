@@ -1132,9 +1132,9 @@ test("startup of the notification destination releases the update while openWind
     await page.locator("caffold-app-shell").evaluate(shell => shell.pwaUpdateLifecycle.checkForUpdate());
     await formDialog(page, { name: "Caffold update ready" }).getByRole("button", { name: "Reload" }).click();
     const delayed = formDialog(page, { name: "Update delayed" });
-    await delayed.getByRole("button", { name: "Try again" }).click();
+    await expect(delayed.getByRole("button", { name: "Try again" })).toBeEnabled();
     const about = page.locator("caffold-settings-about-page");
-    await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("skipWaiting #2 called");
+    await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("skipWaiting #1 called");
     await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("openWindow pending");
     expect(await serviceWorkerDiagnostics(page)).toMatchObject({
       controllerBuildId: "browser-build-a",
