@@ -338,8 +338,12 @@ model changes, never by the ordinary test run.
 Caffold asks before the request is shown. An allowed request records its arrival
 and its answer together, so the conversation holds both and no card appears and
 disappears; the phone is told only about a request that is actually waiting.
-The resolved line names the model that answered and how much reason it found to
-ask, as in "Approved by Jev · 3% concern".
+The resolution records the model and its estimate of the need for confirmation.
+When the request names an item, the resolution carries that same ID as
+`targetItemId`. The approval keeps its own identity and place in the turn.
+The [conversation](../product/ui-surfaces.md#conversation) matches an
+automatic approval by Task, turn, and target item ID. The original request
+can be outside the loaded history.
 
 A request the model wanted a person for reaches the person with that answer on
 its card, under the name of the model that answered. Only a request it found no

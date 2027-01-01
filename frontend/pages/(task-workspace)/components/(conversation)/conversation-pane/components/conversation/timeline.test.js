@@ -56,6 +56,7 @@ test("a pending approval stays visible beside the command it is asking about", (
     ...identity,
     taskId: "thread-1",
     approvalId: "401",
+    reviewed: { provider: "OpenAI", concern: 1, allows: false },
     title: "Command approval requested",
     command: "/bin/zsh -lc 'open -a TextEdit'",
     cwd: "src",
@@ -83,6 +84,89 @@ test("a pending approval stays visible beside the command it is asking about", (
       "the approval card must survive beside its own command item",
     );
   }
+});
+
+test("targeted approvals keep parallel commands together without needing the requests", () => {
+  const first = commandEvent("first", 1, "failed");
+  const retry = commandEvent("retry", 2, "completed");
+  const parallel = commandEvent("parallel", 4, "failed");
+  retry.payload.command = first.payload.command;
+
+  const events = [
+    first,
+    retry,
+    approval("retry", 3),
+    parallel,
+    approval("parallel", 5),
+  ];
+  const timeline = new ConversationTimeline();
+
+  const live = timeline.read(events, activeTask(), false);
+  assert.deepEqual(live.entries.map((row) => row.kind), ["run-group"]);
+  assert.deepEqual(live.entries[0].events, [first, retry, parallel]);
+
+  const end = turnEvent("end", "turn_completed", 6, { status: "completed" });
+  const folded = timeline.read([...events, end], idleTask(), false);
+  assert.deepEqual(folded.entries[0].events, [first, retry, parallel]);
+});
+
+test("a decision in output still counts toward the duration of a turn with no end event", () => {
+  const command = commandEvent("attempt", 1000, "completed");
+  const final = turnEvent("message", "assistant_message", 2000, { phase: "final", text: "Done" });
+  const events = [command, final, approval("attempt", 5000)];
+  const [work] = new ConversationTimeline().read(events, idleTask(), false).entries;
+
+  assert.equal(work.kind, "turn-work");
+  assert.equal(work.label, "Worked for 4s");
+  assert.deepEqual(work.events, [command]);
+});
+
+test("untargeted approvals and answers from a person keep their capsules", () => {
+  const command = commandEvent("attempt", 1, "completed");
+  const request = turnEvent("ask", "approval_requested", 2, { approvalId: "a-3", itemId: "attempt" });
+  const resolved = approval("attempt", 3);
+  const answer = (fields) => ({ ...resolved, payload: { ...resolved.payload, ...fields } });
+
+  const cases = {
+    "older result with request": [command, request, answer({ targetItemId: undefined })],
+    "unknown target": [command, answer({ targetItemId: null })],
+    "blank target": [command, answer({ targetItemId: " " })],
+    "human answer": [command, answer({ reviewed: null })],
+    "denied": [command, answer({ outcome: "deny", reviewed: null })],
+    "expired": [command, answer({ outcome: "expired", reviewed: null })],
+  };
+
+  for (const [reason, events] of Object.entries(cases)) {
+    const result = new ConversationTimeline().read(events, activeTask(), false);
+    const status = result.entries.find((row) => row.kind === "status");
+    assert.equal(status?.event, events.at(-1), reason);
+  }
+});
+
+test("a targeted automatic approval never gets a capsule before or without its command", () => {
+  const command = commandEvent("attempt", 1, "completed");
+  const resolved = approval("attempt", 2);
+  const timeline = new ConversationTimeline();
+  const read = (events) => timeline.read(events, activeTask(), false).entries;
+
+  assert.deepEqual(read([resolved]), []);
+  assert.deepEqual(read([command, resolved]).map((row) => row.kind), ["command"]);
+  assert.deepEqual(read([resolved]), []);
+
+  const end = turnEvent("end", "turn_completed", 3, { status: "completed" });
+  assert.deepEqual(timeline.read([resolved, end], idleTask(), false).entries, []);
+
+  const tool = toolCallEvent("attempt", 1, "completed");
+  const [work] = timeline.read([tool, resolved, end], idleTask(), false).entries;
+  assert.deepEqual(work.events, [tool]);
+});
+
+test("a decision without a target stays visible when the turn folds", () => {
+  const resolved = approval(null, 2);
+  const end = turnEvent("end", "turn_completed", 3, { status: "completed" });
+  const [work] = new ConversationTimeline().read([resolved, end], idleTask(), false).entries;
+
+  assert.deepEqual(work.events, [resolved]);
 });
 
 test("a running tool call is a row of its own, not a status chip", () => {
@@ -808,6 +892,18 @@ function emptyThinking(itemId, anchorMs) {
     summary: [],
     content: [""],
   });
+}
+
+function approval(targetItemId, at) {
+  return {
+    ...turnEvent(`answer-${at}`, "approval_resolved", at, {
+      approvalId: `a-${at}`,
+      targetItemId,
+      outcome: "allow",
+      reviewed: { provider: "OpenAI", allows: true, concern: 0.02 },
+    }),
+    observedMs: at,
+  };
 }
 
 function commandEvent(itemId, anchorMs, status) {

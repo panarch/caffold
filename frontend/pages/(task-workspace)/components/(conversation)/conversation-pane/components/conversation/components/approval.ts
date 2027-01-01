@@ -300,9 +300,8 @@ function requestContext(payload: TaskEventPayload) {
  * spoke for.
  */
 function reviewerAnswer(reviewed: TaskEventPayload["reviewed"]) {
-  if (!reviewed || typeof reviewed.concern !== "number" || !reviewed.provider) {
-    return nothing;
-  }
+  if (!reviewed) return nothing;
+
   return definitionList(
     [
       {

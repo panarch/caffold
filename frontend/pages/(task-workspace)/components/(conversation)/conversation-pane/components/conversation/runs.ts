@@ -1,5 +1,9 @@
 import type { TaskEvent } from "#app/api.js";
-import { eventIdentityKey } from "#app/pages/(task-workspace)/task-events.js";
+import {
+  eventIdentityKey,
+  isTargetedAutomaticApproval,
+  type TargetedAutomaticApproval,
+} from "#app/pages/(task-workspace)/task-events.js";
 
 export type RunKind = "command" | "tool-call";
 
@@ -75,6 +79,22 @@ export function runGroupIdentity(kind: RunKind, events: TaskEvent[]) {
 
 export function isCommandEvent(event: TaskEvent | null | undefined) {
   return event?.type === "command_execution";
+}
+
+// The request may be off the page and two attempts may have identical text.
+export function isApprovalForCommand(
+  event: TaskEvent,
+  command: TaskEvent,
+): event is TargetedAutomaticApproval {
+  if (!isTargetedAutomaticApproval(event)) return false;
+
+  const { turnId, targetItemId } = event.payload;
+  return (
+    event.taskId === command.taskId &&
+    turnId !== null &&
+    turnId === command.payload?.turnId &&
+    targetItemId === command.payload.itemId
+  );
 }
 
 // Rows, dialogs and totals agree on the outcome. Only a completed command's

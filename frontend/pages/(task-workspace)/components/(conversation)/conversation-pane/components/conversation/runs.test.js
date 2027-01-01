@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   groupRuns,
+  isApprovalForCommand,
   isFinishedStatus,
   runGroupIdentity,
   runStatus,
@@ -238,6 +239,27 @@ test("a group of tool calls is known by its first call", () => {
     runGroupIdentity("tool-call", [opening, first, second]),
     "tool-call-group:item:thread-1:turn-1:a",
   );
+});
+
+test("an approval target identifies one attempt within its Task and turn", () => {
+  const attempt = command("same-id", "failed");
+  const decision = event("answer", "approval_resolved");
+  decision.observedMs = 123;
+  decision.payload = {
+    ...decision.payload,
+    targetItemId: "same-id",
+    outcome: "allow",
+    reviewed: { provider: "OpenAI", allows: true, concern: 0.02 },
+  };
+
+  assert.ok(isApprovalForCommand(decision, attempt));
+  assert.ok(!isApprovalForCommand(decision, command("retry", "completed")));
+  assert.ok(!isApprovalForCommand({ ...decision, taskId: "other" }, attempt));
+
+  for (const turnId of ["other", null]) {
+    const payload = { ...decision.payload, turnId };
+    assert.ok(!isApprovalForCommand({ ...decision, payload }, attempt));
+  }
 });
 
 test("only a completed command's exit code can change the reported status", () => {

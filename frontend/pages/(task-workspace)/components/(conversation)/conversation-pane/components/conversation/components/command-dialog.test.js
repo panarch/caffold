@@ -11,6 +11,7 @@ await import("./command-dialog.js");
 const CommandDialog = registry.element("caffold-command-dialog");
 const { ScrollSurfaces } = await import("#app/scroll-scope.js");
 const { eventIdentityKey } = await import("#app/pages/(task-workspace)/task-events.js");
+const { formatDate } = await import("#app/pages/(task-workspace)/task-format.js");
 after(() => registry.restore());
 
 test("draws a failed command's details and output, and only the details it has", () => {
@@ -24,6 +25,7 @@ test("draws a failed command's details and output, and only the details it has",
       exitCode: 1,
       durationMs: null,
       createdMs: null,
+      approvals: [],
     },
   });
 
@@ -49,6 +51,7 @@ test("draws a failed command's details and output, and only the details it has",
       exitCode: 1,
       durationMs: null,
       createdMs: null,
+      approvals: [],
     },
   }));
   assert.match(
@@ -68,6 +71,7 @@ test("draws a failed command's details and output, and only the details it has",
       exitCode: null,
       durationMs: null,
       createdMs: null,
+      approvals: [],
     },
   }));
   assert.match(
@@ -149,6 +153,38 @@ test("follows the open command into what is already drawn", () => {
   assert.equal(updates, 1);
 });
 
+test("the open output shows each model approval with its own time", () => {
+  const command = commandEvent("cargo", { status: "failed", turnId: "turn" });
+  const host = dialogHost({
+    command: view(command),
+    content: { value: { open: true } },
+    requestUpdate() {},
+  });
+  const decision = (provider, concern, observedMs) => ({
+    type: "approval_resolved",
+    taskId: command.taskId,
+    observedMs,
+    payload: {
+      turnId: "turn",
+      approvalId: provider,
+      targetItemId: "cargo",
+      outcome: "allow",
+      reviewed: { provider, concern, allows: true },
+    },
+  });
+
+  const first = decision("OpenAI", 0, 1_767_449_900_000);
+  const second = decision("Jev", 0.03, 1_767_450_000_000);
+  host.follow([command, first, second]);
+
+  const drawn = html(host);
+  assert.ok(drawn.includes(`<bdi>OpenAI</bdi> · 0% sure this needs your confirmation · <time>${formatDate(first.observedMs)}</time>`));
+  assert.ok(drawn.includes(`<bdi>Jev</bdi> · 3% sure this needs your confirmation · <time>${formatDate(second.observedMs)}</time>`));
+
+  host.follow([command]);
+  assert.doesNotMatch(html(host), /Automatic approval/);
+});
+
 test("a truncated final report starts one read and closing releases it", () => {
   const running = commandEvent("cargo", { status: "inProgress" });
   const reads = [];
@@ -206,6 +242,7 @@ function view(event) {
     exitCode: null,
     durationMs: null,
     createdMs: null,
+    approvals: [],
   };
 }
 

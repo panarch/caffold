@@ -1213,15 +1213,12 @@ export class CaffoldConversation extends CaffoldElement {
     if (event.detail.type !== "command-output") {
       return;
     }
-    const { commandKey } = event.detail;
-    const command = dedupeCanonicalEvents(this.snapshot.events).find(
-      (entry) =>
-        entry.type === "command_execution" &&
-        eventIdentityKey(entry) === commandKey,
+
+    this.commandDialog.value?.openCommand(
+      event.detail.commandKey,
+      this.snapshot.events,
+      event.detail.opener,
     );
-    if (command) {
-      this.commandDialog.value?.openCommand(command, event.detail.opener);
-    }
   }
 
   private openToolCallDetails(event: CustomEvent<ToolCallIntentDetail>) {

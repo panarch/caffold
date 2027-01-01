@@ -946,6 +946,7 @@ mod tests {
             json!({
                 "threadId": "thread_1",
                 "turnId": "turn_1",
+                "itemId": "exec-1",
                 "command": "cargo test",
                 "cwd": "/workspace/project",
                 "reason": "Run the test suite",
@@ -2098,7 +2099,11 @@ mod tests {
         .await
         .expect("reviewer resolved the native request");
 
-        assert_eq!(resolved.payload.unwrap()["reviewed"]["allows"], true);
+        let payload = resolved.payload.unwrap();
+        assert_eq!(payload["reviewed"]["allows"], true);
+        assert_eq!(payload["approvalId"], "87");
+        assert_eq!(payload["targetItemId"], "exec-1");
+        assert!(payload.get("itemId").is_none());
         assert_eq!(
             client.mock_server_responses().await,
             [(json!(87), json!({"decision":"accept"}))]
@@ -2375,7 +2380,9 @@ mod tests {
             .unwrap()
             .unwrap()
             .event;
-        assert_eq!(resolved.payload.unwrap()["outcome"], "allow");
+        let payload = resolved.payload.unwrap();
+        assert_eq!(payload["outcome"], "allow");
+        assert!(payload["targetItemId"].is_null());
         assert!(runtime.approval_events("thread_1").await.is_empty());
         assert_eq!(client.mock_server_responses().await.len(), 1);
     }

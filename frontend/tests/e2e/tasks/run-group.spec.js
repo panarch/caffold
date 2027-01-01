@@ -4,6 +4,7 @@ import {
   enterActionHints,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { waitForDialogMotion } from "../support/dialog-frame.js";
 import { setPageDisplayLocale } from "../support/display-locale.js";
 import { importPageModule } from "../support/page-modules.js";
 import {
@@ -118,6 +119,131 @@ test("a command joins its group when it starts and the folded row stays put", { 
   await expect(rows.nth(2)).toHaveAttribute("data-command-tone", "danger");
   await expectNothingClipped(group);
   await captureReviewScreenshot(page, testInfo, "command-group-expanded");
+});
+
+test("an automatic approval with a target stays out of the timeline even if its command never arrives", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const decision = (id, targetItemId, percent) => ({
+    ...turnEvent(id, "approval_resolved", now + 200 + percent, {
+      approvalId: id,
+      targetItemId,
+      outcome: "allow",
+      reviewed: { provider: "OpenAI", concern: percent / 100, allows: true },
+    }),
+    summary: `Approved by OpenAI · ${percent}% concern`,
+    observedMs: now + 200 + percent,
+  });
+  const task = activeTask();
+  const events = [
+    started(),
+    prompt(),
+    decision("first", "late", 2),
+    decision("second", "absent", 3),
+    decision("third", null, 4),
+  ];
+  await openTask(page, task, events);
+
+  const capsules = page.locator("caffold-event-capsule .task-event-capsule");
+  await expect(capsules).toHaveText(["Approved by OpenAI · 4% concern"]);
+  await expect(page.locator("caffold-event-capsule time")).toBeVisible();
+
+  const command = commandEvent("late", now + 300, { command: "pwd", status: "completed" });
+  await emitTaskEvent(page, command, 2);
+  await page.getByRole("button", { name: "View output" }).click();
+  const decisions = page.locator("caffold-command-dialog dd").filter({ hasText: "OpenAI" });
+  await expect(decisions).toContainText("OpenAI · 2% sure this needs your confirmation");
+  await expect(decisions.locator("time")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const idle = { ...task, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }) };
+  const ended = [...events, command, finalMessage(now + 400), turnCompleted(now + 500)];
+  await emitTaskSync(page, taskDetail(idle, ended, 3), 3);
+
+  await page.locator("caffold-work-details > details > summary").click();
+  await expect(capsules).toHaveText(["Approved by OpenAI · 4% concern"]);
+});
+
+test("only the approved attempt shows the decision in View output", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  const command = "gh api repos/example/project/commits/main";
+  const first = commandEvent("first", now + 200, { command, status: "failed", exitCode: 1 });
+  const retry = commandEvent("retry", now + 300, { command, status: "inProgress" });
+
+  const reviewed = { provider: "OpenAI", concern: 0.02, allows: true };
+  const answer = {
+    ...turnEvent("answer", "approval_resolved", now + 500, {
+      approvalId: "permission",
+      targetItemId: "retry",
+      outcome: "allow",
+      reviewed,
+    }),
+    summary: "Approved by OpenAI · 2% concern",
+    observedMs: now + 500,
+  };
+
+  const task = activeTask();
+  const events = [started(), prompt(), first, retry];
+  await openTask(page, task, events);
+
+  const group = page.locator("caffold-run-group");
+  await group.locator("summary").click();
+  const actions = group.getByRole("button", { name: "View output" });
+  const output = page.locator("caffold-command-dialog");
+  const dialog = output.getByRole("dialog", { name: "Command output" });
+  const decision = output.locator(".task-command-dialog-details > div")
+    .filter({ has: page.getByText(/^(Automatic approval|자동 승인)$/) })
+    .locator("dd");
+
+  await actions.nth(1).click();
+  await expect(dialog).toBeVisible();
+  await expect(decision).toHaveCount(0);
+
+  await waitForDialogMotion(dialog);
+  const script = output.locator(".task-command-dialog-details code").first();
+  await script.evaluate((element) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+    window.getSelection().setBaseAndExtent(text, 0, text, text.length);
+  });
+  const selection = () => page.evaluate(() => window.getSelection().toString());
+  expect(await selection()).toBe(command);
+
+  const completed = { ...retry, payload: { ...retry.payload, status: "completed", output: "ok" } };
+  const updated = [started(), prompt(), first, completed, answer];
+  await emitTaskSync(page, taskDetail(task, updated, 2), 2);
+
+  await expect(decision).toContainText("OpenAI · 2% sure this needs your confirmation");
+  await expect(decision.locator("time")).toBeVisible();
+  await expect(output.locator("pre")).toHaveText("ok");
+  await expect(page.locator("caffold-event-capsule")).toHaveCount(0);
+  expect(await selection()).toBe(command);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+
+  await setPageDisplayLocale(page, "ko");
+  await expect(decision).toContainText("OpenAI · 사용자 확인이 필요할 확률 2%");
+  await expect(output.getByRole("button", { name: "명령 출력 닫기" })).toBeVisible();
+  expect(await decision.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "command-automatic-approval");
+
+  await page.keyboard.press("Escape");
+  await expect(group.getByRole("button", { name: "출력 보기" }).nth(1)).toBeFocused();
+
+  await setPageDisplayLocale(page, "en");
+  await actions.first().click();
+  await expect(dialog).toBeVisible();
+  await expect(decision).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const idle = { ...task, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }) };
+  const ended = [...updated, finalMessage(now + 600), turnCompleted(now + 700)];
+  await emitTaskSync(page, taskDetail(idle, ended, 3), 3);
+
+  await page.locator("caffold-work-details > details > summary").click();
+  await expect(group.locator("summary")).toHaveAccessibleName("2 commands 1 failed");
+  await expect(page.locator("caffold-event-capsule")).toHaveCount(0);
+  await actions.nth(1).click();
+  await expect(decision).toContainText("OpenAI · 2%");
 });
 
 test("a second running command shares the first row without moving the working status", { tag: ["@all-viewports", "@webkit"] }, async ({
