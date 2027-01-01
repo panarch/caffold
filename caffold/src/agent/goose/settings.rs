@@ -165,6 +165,15 @@ impl GooseClient {
         change: &mut Setting,
     ) -> Result<(), AgentError> {
         let session = self.current(task).await?;
+
+        // A model-only change takes its level from this session. A preview
+        // another picker happened to cache must not set it on the live Task.
+        if let Setting::Model { model, effort, .. } = change
+            && Selection::current(&session.options().await)?.key() != *model
+        {
+            *effort = None;
+        }
+
         let mut selected = TurnOptions::default();
         change.apply_to(&mut selected);
         let options = self.accept_options(&selected).await.map_err(|e| match e {

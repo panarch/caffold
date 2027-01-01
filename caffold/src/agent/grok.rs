@@ -71,7 +71,7 @@ use super::{
     ContextUsage, Conversation, ConversationItem, ItemKind, SessionEvent, SessionEventKind,
     ThreadStatus, Turn, TurnPage, TurnState, TurnStatus,
     driver::{
-        AgentError, Driver, ModelOption, PermissionModeOption, PermissionModes,
+        AgentError, Driver, ModelOption, ModelReasoning, PermissionModeOption, PermissionModes,
         REVIEWED_PERMISSION_MODE, Setting, TurnOptions, TurnRejected, bounded,
     },
     http_mcp::{CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME},
@@ -1893,13 +1893,15 @@ fn model_options(state: &ModelState) -> Vec<ModelOption> {
             display_name: model.name.clone().unwrap_or_else(|| model.model_id.clone()),
             description: model.description.clone(),
             is_default: state.current_model_id.as_deref() == Some(model.model_id.as_str()),
-            default_effort: model.meta.reasoning_effort.clone(),
-            efforts: model
-                .meta
-                .reasoning_efforts
-                .iter()
-                .map(|effort| effort.value.clone())
-                .collect(),
+            reasoning: ModelReasoning::known(
+                model
+                    .meta
+                    .reasoning_efforts
+                    .iter()
+                    .map(|effort| effort.value.clone())
+                    .collect(),
+                model.meta.reasoning_effort.clone(),
+            ),
             // Grok has no faster tier.
             speeds: Vec::new(),
             supports_auto_mode: true,
@@ -1989,10 +1991,13 @@ pub(crate) async fn grok_turn_options(
             TurnRejected::Effort
         });
     };
-    if effort
-        .as_deref()
-        .is_some_and(|requested| !selected.efforts.iter().any(|offered| offered == requested))
-    {
+    if effort.as_deref().is_some_and(|requested| {
+        !selected
+            .reasoning
+            .efforts()
+            .iter()
+            .any(|offered| offered == requested)
+    }) {
         return Err(TurnRejected::Effort);
     }
     Ok(GrokTurnOptions {
@@ -2451,8 +2456,11 @@ mod tests {
         assert_eq!(models[0].model, "grok-4.6");
         assert_eq!(models[0].display_name, "Grok 4.6");
         assert!(models[0].is_default);
-        assert_eq!(models[0].default_effort.as_deref(), Some("xhigh"));
-        assert_eq!(models[0].efforts, ["xhigh", "high", "medium", "low"]);
+        assert_eq!(models[0].reasoning.default_effort(), Some("xhigh"));
+        assert_eq!(
+            models[0].reasoning.efforts(),
+            ["xhigh", "high", "medium", "low"]
+        );
         assert!(models[0].speeds.is_empty());
         assert!(!models[1].is_default);
 

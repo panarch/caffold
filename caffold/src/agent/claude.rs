@@ -1792,10 +1792,13 @@ pub(crate) async fn claude_turn_options(
             TurnRejected::Effort
         });
     };
-    if effort
-        .as_deref()
-        .is_some_and(|requested| !selected.efforts.iter().any(|offered| offered == requested))
-    {
+    if effort.as_deref().is_some_and(|requested| {
+        !selected
+            .reasoning
+            .efforts()
+            .iter()
+            .any(|offered| offered == requested)
+    }) {
         return Err(TurnRejected::Effort);
     }
     Ok(ClaudeTurnOptions {
@@ -2560,6 +2563,7 @@ mod test_support {
 
 #[cfg(test)]
 mod tests {
+    use crate::agent::driver::ModelReasoning;
     use std::time::Duration;
 
     #[test]
@@ -2629,8 +2633,7 @@ mod tests {
                 display_name: "Opus".to_string(),
                 description: None,
                 is_default: true,
-                default_effort: None,
-                efforts: Vec::new(),
+                reasoning: ModelReasoning::unsupported(),
                 speeds: Vec::new(),
                 supports_auto_mode: true,
             }])

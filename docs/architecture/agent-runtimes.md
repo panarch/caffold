@@ -114,10 +114,17 @@ from the model name. The managed Task row persists that provider before the Task
 appears in the navigator.
 
 The composer includes the current `taskId` when asking any agent for
-`GET /api/agent/models` or `GET /api/agent/permissions`. The server looks up
+`GET /api/agent/models`, `GET /api/agent/efforts` or
+`GET /api/agent/permissions`. The server looks up
 the Task and passes its ID only to the agent that owns it. Handoff candidates
 offer the same choices as for a new Task. An unknown Task ID or a failed
 lookup stops the request.
+
+Each model's `effortStatus` describes its reasoning control. An `available`
+model lists its `efforts` and can name one as `defaultEffort`. An `unsupported`
+model has no adjustment. A `deferred` model needs a lookup with its
+`provider` and exact `model` key. The efforts endpoint returns the resolved
+fields for that model. A failed lookup leaves the choice unresolved.
 
 An existing Task cannot change providers. Its conversation identifier,
 history, cwd ownership, permission semantics, and process lifecycle all belong
@@ -804,18 +811,24 @@ picker list. The driver applies provider, model, native thinking effort and
 permission mode in order between turns and checks the resulting options
 before sending input.
 
-For the active pair the Task's ACP session supplies the effort menu. For
-other picker entries the driver asks Goose for `thinking_effort` in a
-hidden, empty session per pair. Each runs in a temporary profile with an
-empty inherited environment, keyring disabled, no extensions, MCP servers
-or prompts, and the thinking preference read from Goose when available.
-The driver accepts only the requested pair and shares successful results
-until the inventory refreshes. Each menu request runs at most four probes
-at once and waits up to three seconds for the batch. A missing answer or
-an off-only model leaves the effort selector hidden. For a stopped Task
-the driver restores the saved `request_params.thinking_effort` when the
-model still offers it. This choice stays local to that Task. The Task's
-session validates any requested level before the prompt is sent.
+For the active pair the Task's ACP session supplies the effort menu.
+Listing the other pairs uses completed observations and marks the rest
+`deferred`. Selecting one of these pairs asks Goose for `thinking_effort`
+in a hidden, empty session. Its temporary profile starts with an empty
+inherited environment, keyring disabled, no extensions, MCP servers or
+prompts, and the thinking preference read from Goose when available.
+
+The driver checks that the session reports the requested pair. Concurrent
+lookups for that pair share the probe. The inventory retains successful
+answers, including an absent or off-only control, until refresh. Each ACP
+call has a 25-second timeout. A failed probe can be retried. For a stopped
+Task the driver restores the saved `request_params.thinking_effort` when
+the model still offers it. This choice stays local to that Task. The
+Task's session validates any requested level before the prompt is sent.
+When changing just the model on a running Task, the session supplies the
+resulting level independently of cached previews. A saved pair missing
+from the inventory remains visible as unavailable. Its levels remain
+unresolved until it returns or the user chooses another model.
 
 `Caffold decides` specifically selects `approve` and delegates the answer
 to the configured reviewer. A native choice of `approve` leaves it to the user.
@@ -1390,7 +1403,7 @@ a Bot's underlying conversation ID. A Bot must supply a regular Task ID for
 | `rename_workspace` (Bots only) | `workspaceId` and `name` | Changes the display name. The ID, paths and Bot names stay unchanged. |
 | `list_bots` | Omit `query` for all Bots on this host or supply a case-insensitive name substring | The `bots` array follows Bot List order. Each entry contains `name`, `botId`, `botPath`, `workspaceId` and `workspaceName`. Bots with the same name have distinct IDs and paths. Lookup sends no messages. |
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any workspace board that link this Task, each with `workspaceId`, `issueId`, `title` and `path`. |
-| `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
+| `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. Resolves deferred efforts for the requested, saved or default model. A failed lookup adds `effortsUnavailable`. Pass another model's key to resolve its levels. |
 | `create_task` | Either `sectionId` or `cwd`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `create_bot` (Bots only) | Optional `workspaceId`, `titleSource`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A Bot in the given existing workspace or the caller’s current one. Returns `workspaceId`, `botId`, `botPath`, the initial `name` and applied `agentSettings`. |
 | `update_bot_agent_settings` | `botId` and exactly one of `model`, `effort`, `speed`, `permissionMode` | `botId`, `botPath`, `revision` and `appliedSettings`. |

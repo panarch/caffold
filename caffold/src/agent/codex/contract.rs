@@ -41,8 +41,8 @@ use super::{
     NORMAL_SERVICE_TIER_ID,
 };
 use crate::agent::driver::{
-    ModelOption, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, SpeedOption,
-    TurnOptions, TurnRejected, bounded,
+    ModelOption, ModelReasoning, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE,
+    SpeedOption, TurnOptions, TurnRejected, bounded,
 };
 use crate::agent::mcp_content::tool_result_part;
 use crate::agent::{
@@ -1224,14 +1224,15 @@ pub(crate) async fn codex_models(
             display_name: model.display_name.clone(),
             description: (!model.description.is_empty()).then(|| model.description.clone()),
             is_default: model.is_default,
-            default_effort: codex_reasoning_effort(&model.default_reasoning_effort)
-                .map(str::to_string),
-            efforts: model
-                .supported_reasoning_efforts
-                .iter()
-                .filter_map(codex_reasoning_effort)
-                .map(str::to_string)
-                .collect(),
+            reasoning: ModelReasoning::known(
+                model
+                    .supported_reasoning_efforts
+                    .iter()
+                    .filter_map(codex_reasoning_effort)
+                    .map(str::to_string)
+                    .collect(),
+                codex_reasoning_effort(&model.default_reasoning_effort).map(str::to_string),
+            ),
             speeds: model
                 .service_tiers
                 .iter()

@@ -498,6 +498,9 @@ Build the test server and its sibling runner from the repository root.
 For a separate target directory, such as an instrumented build, set
 `CAFFOLD_RUNNER` to the absolute path of the built `caffold-runner`.
 The regular HTTP cases use a Python 3 fixture with disposable SQLite data.
+Check the deferred catalog and the selected model's response separately.
+The model picker browser tests hold a response until the pending state
+is visible, then exercise failure and retry without timing the CLI.
 The ignored cases need Goose CLI 1.64.0 or later. Each uses a private profile,
 a loopback Ollama fixture and the actual Caffold MCP endpoint. They verify
 candidate effort choices before a prompt, saved effort after a restart,

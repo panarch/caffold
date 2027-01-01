@@ -54,7 +54,6 @@ export interface ModelPickerOption {
   provider: string;
   model: string;
   displayName: string;
-  supportedReasoningEfforts: string[];
   // Beyond NORMAL_SPEED, in the order the agent gave them.
   speeds: SpeedOption[];
 }
@@ -67,6 +66,22 @@ export interface ModelPickerAgent {
   reason: string;
 }
 
+// Only the selected model can be waiting for levels or offer a retry.
+export type PickerReasoning =
+  | {
+      type: "available";
+      levels: readonly [string, ...string[]];
+      selected: string | null;
+    }
+  | { type: "unsupported" }
+  | { type: "pending"; showLoading: boolean }
+  | { type: "failed" };
+
+interface SelectedModel extends ModelPickerOption {
+  reasoning: PickerReasoning;
+  speed: string;
+}
+
 export interface ModelPickerSnapshot {
   offered: ModelPickerOption[];
   agents: ModelPickerAgent[];
@@ -74,9 +89,7 @@ export interface ModelPickerSnapshot {
   noAgentInstalled: boolean;
   // The agent the menu opens on.
   browse: string;
-  selected: ModelPickerOption | null;
-  effort: string;
-  speed: string;
+  selected: SelectedModel | null;
   provider: string;
   showLoading: boolean;
   unavailableReason: string;
@@ -89,6 +102,7 @@ export type ModelPickerIntent =
   | { type: "open" }
   | { type: "model"; model: string; provider: string }
   | { type: "effort"; effort: string }
+  | { type: "retry-efforts" }
   | { type: "speed"; speed: string }
   | { type: "handoff"; provider: string; opener: HTMLButtonElement | null }
   | { type: "settings"; provider: string };
@@ -180,8 +194,8 @@ export class CaffoldModelPicker extends CaffoldElement {
         type="button"
         class=${buttonClasses("task-model-button", {
           "has-speed": Boolean(model.speed),
-          "has-effort": Boolean(model.effort),
-          "is-unavailable": model.unavailable,
+          "has-effort": Boolean(model.effort) || model.checking,
+          "is-unavailable": model.unavailable || model.failed,
           "is-deferred": model.deferred,
         })}
         style=${`anchor-name: --${this.popoverId}`}
@@ -219,36 +233,37 @@ export class CaffoldModelPicker extends CaffoldElement {
   }
 
   private control() {
-    const { selected: model, effort, locked, unavailableReason } = this.state;
+    const { selected: model, locked, unavailableReason } = this.state;
     const speed =
-      model?.speeds.find((option) => option.id === this.state.speed) ?? null;
+      model?.speeds.find((option) => option.id === model.speed) ?? null;
     const modelPending = !model && !unavailableReason;
     const modelUnavailable = !model && Boolean(unavailableReason);
     const modelName = model?.displayName ?? translate(copy.model);
-    // Not every model works at more than one depth. One that does not has
-    // nothing to choose, and a placeholder in the summary would read as a
-    // depth it was set to.
-    const efforts = model?.supportedReasoningEfforts ?? [];
-    const effortValue = efforts.length
-      ? effort || translate(copy.defaultEffort)
-      : "";
+
+    const reasoning = model?.reasoning;
+    const checking = reasoning?.type === "pending";
+    const failed = reasoning?.type === "failed";
+    const effort = reasoningLabel(reasoning);
     const chosen = listPhrase(
       [
         "model",
-        efforts.length ? "reasoning" : "",
+        reasoning?.type === "available" ? "reasoning" : "",
         model?.speeds.length ? "speed" : "",
       ].filter(Boolean),
     );
-    const summary = [modelName, effortValue, speed?.name ?? ""]
+    const status = reasoningStatus(reasoning);
+    const summary = [modelName, status || effort, speed?.name ?? ""]
       .filter(Boolean)
       .join(" · ");
 
     return {
       disabled: locked,
-      busy: modelPending,
+      busy: modelPending || checking,
       pending: modelPending,
       deferred: modelPending && !this.state.showLoading,
-      label: translate(copy.chooseChosen, { chosen }),
+      label: [translate(copy.chooseChosen, { chosen }), status]
+        .filter(Boolean)
+        .join(" · "),
       popoverLabel: translate(copy.initialRestOptions, {
         initial: chosen.charAt(0).toUpperCase(),
         rest: chosen.slice(1),
@@ -264,15 +279,17 @@ export class CaffoldModelPicker extends CaffoldElement {
               })
             : summary,
       unavailable: modelUnavailable,
+      failed,
+      checking: checking && reasoning.showLoading,
       name: compactModelLabel(modelName),
-      effort: effortValue,
+      effort,
       speed,
     };
   }
 
   private modelBrowser(
     offered: ModelPickerOption[],
-    model: ModelPickerOption | null,
+    model: SelectedModel | null,
   ) {
     const { agents } = this.state;
     const browsed =
@@ -333,12 +350,7 @@ export class CaffoldModelPicker extends CaffoldElement {
       </section>
       <div class="task-model-settings">${
         model?.provider === provider
-          ? modelSettings(
-              model,
-              this.state.effort,
-              this.state.speed,
-              this.hints,
-            )
+          ? modelSettings(model, this.hints)
           : nothing
       }</div>`;
     }
@@ -401,6 +413,12 @@ export class CaffoldModelPicker extends CaffoldElement {
         model: dataset.model ?? "",
         provider: dataset.provider ?? "",
       });
+    } else if (type === "retry-efforts") {
+      // The retry button is about to disappear. Keep keyboard focus in the menu.
+      this.modelList.value
+        ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+        ?.focus({ preventScroll: true });
+      this.emitIntent({ type: "retry-efforts" });
     } else if (type === "select-effort") {
       this.closeMenu();
       this.emitIntent({ type: "effort", effort: dataset.effort ?? "" });
@@ -442,8 +460,22 @@ function listPhrase(parts: string[]) {
   );
 }
 
+function reasoningStatus(reasoning: PickerReasoning | undefined) {
+  if (reasoning?.type === "failed") return translate(copy.effortFailure);
+  if (reasoning?.type === "pending") return translate(copy.loadingEfforts);
+  return "";
+}
+
+function reasoningLabel(reasoning: PickerReasoning | undefined) {
+  if (reasoning?.type === "available") {
+    return reasoning.selected || translate(copy.defaultEffort);
+  }
+  return reasoning?.type === "failed" ? translate(copy.retryEfforts) : "";
+}
+
 function modelSummary(model: {
   unavailable: boolean;
+  checking: boolean;
   name: string;
   effort: string;
   speed: SpeedOption | null;
@@ -452,9 +484,11 @@ function modelSummary(model: {
     return html`<span class="task-model-name">${translate(copy.unavailable)}</span>`;
   }
   return html`<span class="task-model-name">${model.name}</span>${
-    model.effort
-      ? html`<span class="task-model-effort"> · ${model.effort}</span>`
-      : nothing
+    model.checking
+      ? LOADING_SLOT
+      : model.effort
+        ? html`<span class="task-model-effort"> · ${model.effort}</span>`
+        : nothing
   }${
     model.speed
       ? html`<span class="task-model-speed" title=${model.speed.name}>${inlineIcon(
@@ -539,39 +573,24 @@ function modelOption(
   </button>`;
 }
 
-function modelSettings(
-  model: ModelPickerOption,
-  effort: string,
-  speed: string,
-  hints: ActionHints,
-) {
-  const efforts = model.supportedReasoningEfforts;
-  if (!efforts.length && !model.speeds.length) {
+function modelSettings(model: SelectedModel, hints: ActionHints) {
+  if (model.reasoning.type === "unsupported" && !model.speeds.length) {
     return nothing;
   }
+
   return html`<hr>
-    ${
-      efforts.length
-        ? html`<section aria-label=${translate(copy.reasoningLevel)}>
-            <p>${translate(copy.reasoningLevel)}</p>
-            <div class="task-model-setting-options">${repeat(
-              efforts,
-              (value) => value,
-              (value) => reasoningOption(value, effort, hints),
-            )}</div>
-          </section>`
-        : nothing
-    }
+    ${reasoningSettings(model.reasoning, hints)}
     ${
       model.speeds.length
         ? html`<section aria-label=${translate(copy.speed)}>
             <p>${translate(copy.speed)}</p>
             <div class="task-model-setting-options">
-              ${speedOption(NORMAL_SPEED, translate(copy.normal), speed, hints)}
+              ${speedOption(NORMAL_SPEED, translate(copy.normal), model.speed, hints)}
               ${repeat(
                 model.speeds,
                 (option) => option.id,
-                (option) => speedOption(option.id, option.name, speed, hints),
+                (option) =>
+                  speedOption(option.id, option.name, model.speed, hints),
               )}
             </div>
           </section>`
@@ -579,9 +598,44 @@ function modelSettings(
     }`;
 }
 
+function reasoningSettings(reasoning: PickerReasoning, hints: ActionHints) {
+  if (reasoning.type === "unsupported") return nothing;
+
+  if (reasoning.type === "pending") {
+    return html`<p role="status">${translate(copy.loadingEfforts)}</p>`;
+  }
+
+  if (reasoning.type === "failed") {
+    const retry = translate(copy.retryEfforts);
+    return html`<section class="task-model-unavailable">
+        <p role="alert">${translate(copy.effortFailure)}</p>
+        <button
+          ${hints.button({
+            id: "retry-efforts",
+            label: retry,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            badgeAt: "top-end",
+          })}
+          type="button"
+          class="task-model-action-button"
+          data-turn-options-action="retry-efforts"
+        >${inlineIcon("RefreshCw", "", "task-model-action-icon")}<span>${retry}</span></button>
+      </section>`;
+  }
+
+  return html`<section aria-label=${translate(copy.reasoningLevel)}>
+    <p>${translate(copy.reasoningLevel)}</p>
+    <div class="task-model-setting-options">${repeat(
+      reasoning.levels,
+      (value) => value,
+      (value) => reasoningOption(value, reasoning.selected, hints),
+    )}</div>
+  </section>`;
+}
+
 function reasoningOption(
   value: string,
-  selectedEffort: string,
+  selectedEffort: string | null,
   hints: ActionHints,
 ) {
   const selected = value === selectedEffort;

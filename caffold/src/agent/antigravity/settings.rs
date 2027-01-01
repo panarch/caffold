@@ -5,8 +5,8 @@ use super::{
     TurnOptions, protocol, usage::UsageStatus,
 };
 use crate::agent::driver::{
-    AgentError, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, Setting,
-    TurnRejected, bounded,
+    AgentError, ModelReasoning, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE,
+    Setting, TurnRejected, bounded,
 };
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
@@ -52,16 +52,18 @@ impl AntigravityClient {
                 display_name: model.name.clone(),
                 description: None,
                 is_default: model.is_default,
-                default_effort: model
-                    .thinking
-                    .as_ref()
-                    .map(|option| option.current_value.clone()),
-                efforts: model
-                    .thinking
-                    .iter()
-                    .flat_map(|option| &option.options)
-                    .map(|choice| choice.value.clone())
-                    .collect(),
+                reasoning: ModelReasoning::known(
+                    model
+                        .thinking
+                        .iter()
+                        .flat_map(|option| &option.options)
+                        .map(|choice| choice.value.clone())
+                        .collect(),
+                    model
+                        .thinking
+                        .as_ref()
+                        .map(|option| option.current_value.clone()),
+                ),
                 // The native agent has no faster tier.
                 speeds: Vec::new(),
                 supports_auto_mode: false,
@@ -119,8 +121,10 @@ impl AntigravityClient {
 
         let effort = bounded(options.effort.as_deref(), 64).ok_or(TurnRejected::Effort)?;
         if effort.as_ref().is_some_and(|effort| match chosen {
-            Some(model) => !model.efforts.contains(effort),
-            None => !models.iter().any(|model| model.efforts.contains(effort)),
+            Some(model) => !model.reasoning.efforts().contains(effort),
+            None => !models
+                .iter()
+                .any(|model| model.reasoning.efforts().contains(effort)),
         }) {
             return Err(TurnRejected::Effort);
         }
@@ -560,7 +564,10 @@ mod tests {
                 .is_err()
         );
 
-        assert_eq!(client.models().await.unwrap()[0].efforts, ["low", "high"]);
+        assert_eq!(
+            client.models().await.unwrap()[0].reasoning.efforts(),
+            ["low", "high"]
+        );
         assert!(
             client
                 .permission_modes()
@@ -601,8 +608,8 @@ mod tests {
         *client.inner.catalog.lock().await = Some(native);
 
         let models = client.models().await.unwrap();
-        assert!(models[0].efforts.is_empty());
-        assert_eq!(models[0].default_effort, None);
+        assert!(models[0].reasoning.efforts().is_empty());
+        assert_eq!(models[0].reasoning.default_effort(), None);
 
         let options = TurnOptions {
             model: Some("native-model".into()),

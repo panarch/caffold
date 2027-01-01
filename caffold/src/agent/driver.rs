@@ -133,10 +133,8 @@ pub(crate) struct ModelOption {
     pub(crate) description: Option<String>,
     /// True for the one the agent would choose if nobody did.
     pub(crate) is_default: bool,
-    pub(crate) default_effort: Option<String>,
-    /// The depths this model works at, in the agent's own words. Empty when it
-    /// offers no choice.
-    pub(crate) efforts: Vec<String>,
+    #[serde(flatten)]
+    pub(crate) reasoning: ModelReasoning,
     /// The speeds this model offers beyond [`NORMAL_SPEED`], in the agent's own
     /// words and order. Empty when it offers none.
     pub(crate) speeds: Vec<SpeedOption>,
@@ -147,6 +145,66 @@ pub(crate) struct ModelOption {
     /// carried here because the ways a person can let an agent work then depend
     /// on which model they chose.
     pub(crate) supports_auto_mode: bool,
+}
+
+/// An empty list is conclusive only after the agent has answered for this model.
+/// The wire format keeps the model's levels and default alongside that distinction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModelReasoning {
+    effort_status: EffortStatus,
+    efforts: Vec<String>,
+    default_effort: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum EffortStatus {
+    Available,
+    Unsupported,
+    Deferred,
+}
+
+impl ModelReasoning {
+    pub(crate) fn known(efforts: Vec<String>, default: Option<String>) -> Self {
+        if efforts.is_empty() {
+            return Self::unsupported();
+        }
+
+        Self {
+            effort_status: EffortStatus::Available,
+            default_effort: default.filter(|level| efforts.contains(level)),
+            efforts,
+        }
+    }
+
+    pub(crate) fn unsupported() -> Self {
+        Self {
+            effort_status: EffortStatus::Unsupported,
+            efforts: vec![],
+            default_effort: None,
+        }
+    }
+
+    pub(crate) fn deferred() -> Self {
+        Self {
+            effort_status: EffortStatus::Deferred,
+            efforts: vec![],
+            default_effort: None,
+        }
+    }
+
+    pub(crate) fn efforts(&self) -> &[String] {
+        &self.efforts
+    }
+
+    pub(crate) fn default_effort(&self) -> Option<&str> {
+        self.default_effort.as_deref()
+    }
+
+    pub(crate) fn is_deferred(&self) -> bool {
+        self.effort_status == EffortStatus::Deferred
+    }
 }
 
 /// A speed a model offers beyond [`NORMAL_SPEED`].
@@ -581,6 +639,28 @@ impl Driver {
             Self::Codex(client) => Ok(codex_models(client).await?),
             Self::Claude(claude) => Ok(claude.client.models().await?),
             Self::Grok(client) => Ok(client.models().await?),
+        }
+    }
+
+    /// Resolve a selected model, scoped to the Task that owns the picker.
+    pub(crate) async fn model_reasoning(
+        &self,
+        task: Option<&str>,
+        model: &str,
+    ) -> Result<Option<ModelReasoning>, AgentError> {
+        match self {
+            Self::Goose(client) => Ok(Some(client.model_reasoning(task, model).await?)),
+            Self::Codex(_)
+            | Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => Ok(self
+                .models()
+                .await?
+                .into_iter()
+                .find(|entry| entry.model == model)
+                .map(|entry| entry.reasoning)),
         }
     }
 

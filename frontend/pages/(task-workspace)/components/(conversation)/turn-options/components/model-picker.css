@@ -214,6 +214,7 @@
 
 .task-model-settings > *,
 .task-model-settings p,
+.task-model-settings .task-model-action-button,
 .task-model-setting-options {
   grid-column: 1 / -1;
 }

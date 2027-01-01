@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { popoverActionHintDialog } from "../support/action-hints.js";
 import { waitForInitialRoute } from "../support/initial-route.js";
 import { importPageModule } from "../support/page-modules.js";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
@@ -144,6 +145,87 @@ test(
     expect(options).not.toHaveProperty("effort");
   },
 );
+
+test("only the chosen model waits for reasoning and retry restores submission", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const model = JSON.stringify(["openrouter", "org/test"]);
+  await installCatalog(page, [
+    ...catalog(),
+    { provider: "goose", model, displayName: "OpenRouter · Test", isDefault: true,
+      effortStatus: "deferred", efforts: [], defaultEffort: null, speeds: [] },
+  ]);
+  const first = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const requests = [];
+  await page.route("**/api/agent/efforts?*", async (route) => {
+    requests.push(Object.fromEntries(new URL(route.request().url()).searchParams));
+    if (requests.length === 1) {
+      started.resolve();
+      await first.promise;
+      return route.fulfill({ status: 503, json: { error: "offline" } });
+    }
+    return route.fulfill({ json: { effortStatus: "available", efforts: ["off", "low", "high"], defaultEffort: "low" } });
+  });
+
+  await page.goto("/tasks/new?cwd=src");
+  await waitForInitialRoute(page);
+  const form = page.locator(".task-new-form");
+  const prompt = form.locator('textarea[name="prompt"]');
+  const send = form.locator(".task-primary-action-button");
+  const picker = form.locator("caffold-turn-options");
+  const trigger = picker.locator(".task-model-button");
+  const menu = picker.locator(".task-model-popover");
+  const settings = menu.locator(".task-model-settings");
+
+  await prompt.fill("Check the draft");
+  await expect(send).toBeEnabled();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await menu.getByRole("button", { name: "Goose", exact: true }).press("Enter");
+  const option = menu.locator("[data-model]").filter({ hasText: "OpenRouter" });
+  await expect(option).toBeVisible();
+  expect(requests).toEqual([]);
+  await option.press("Enter");
+  await started.promise;
+  await expect(trigger).toHaveAttribute("aria-busy", "true");
+  await expect(settings.getByRole("status")).toBeVisible();
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("Check the draft");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(settings.getByRole("status")).toBeVisible();
+
+  const localization = await importPageModule(page, "/assets/localization.js");
+  await localization.evaluate((module) => module.applyDisplayLocale("ko"));
+  await expect(trigger).toHaveAccessibleName(/추론 수준 확인 중/);
+  await expect(trigger).toHaveAttribute("title", /추론 수준 확인 중/);
+  first.resolve();
+  const retry = settings.getByRole("button", { name: "다시 시도" });
+  await expect(retry).toBeVisible();
+  await expect(trigger).toContainText("다시 시도");
+  await expect(trigger).toHaveAccessibleName(/추론 수준을 불러오지 못했습니다/);
+  await expect(send).toBeDisabled();
+  await expect(settings.getByRole("alert")).toBeVisible();
+  await expect(settings.locator("[data-effort]")).toHaveCount(0);
+  expect(await settings.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "reasoning-retry");
+
+  await retry.focus();
+  await page.keyboard.press("f");
+  const hint = popoverActionHintDialog(page).getByLabel("다시 시도");
+  await expect(hint).toBeVisible();
+  const code = await hint.getAttribute("data-action-hint-code");
+  await page.keyboard.type(code.toLowerCase());
+  await expect(option).toBeFocused();
+  await expect(menu.locator('[data-effort="low"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toBeEnabled();
+  expect(requests).toEqual([{ provider: "goose", model }, { provider: "goose", model }]);
+  await captureReviewScreenshot(page, testInfo, "reasoning-resolved");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
 
 test("Goose offers a different model's reasoning levels before sending", { tag: "@server-steady" }, async ({ page }) => {
   const opus = JSON.stringify(["openrouter", "anthropic/claude-opus-5.6"]);

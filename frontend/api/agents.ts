@@ -24,10 +24,41 @@ export function agentDisplayName(provider: string) {
 }
 
 export async function getAgentModels(provider: string, taskId = "") {
-  return requestJson<AgentModels>(
+  const response = await requestJson<AgentModelList>(
     "/api/agent/models",
     taskId ? { provider, taskId } : { provider },
   );
+
+  return {
+    ...response,
+    models: response.models.map(
+      ({ efforts, defaultEffort, effortStatus, ...model }) => ({
+        ...model,
+        reasoning: modelReasoning({ efforts, defaultEffort, effortStatus }),
+      }),
+    ),
+  };
+}
+
+export async function getAgentEfforts(
+  provider: string,
+  model: string,
+  taskId: string,
+  signal: AbortSignal,
+) {
+  const response = await requestJson<EffortResponse>(
+    "/api/agent/efforts",
+    { provider, model, taskId: taskId || undefined },
+    { signal },
+  );
+
+  if (
+    response.effortStatus === "available" ||
+    response.effortStatus === "unsupported"
+  ) {
+    return resolvedReasoning(response, response.effortStatus);
+  }
+  throw new Error("Expected resolved reasoning levels");
 }
 
 // The models one agent offers, or why it could not be asked and whether its
@@ -38,13 +69,22 @@ export interface AgentModels {
   installed: boolean;
 }
 
+export type ResolvedReasoning =
+  | {
+      type: "available";
+      levels: readonly [string, ...string[]];
+      defaultLevel: string | null;
+    }
+  | { type: "unsupported" };
+
+export type ModelReasoning = ResolvedReasoning | { type: "deferred" };
+
 export interface AgentModel {
+  reasoning: ModelReasoning;
   provider: string;
   model: string;
   displayName: string;
   isDefault: boolean;
-  defaultEffort: string | null;
-  efforts: string[];
   // The speeds the model offers beyond `default`, in the agent's own words.
   speeds: AgentSpeed[];
 }
@@ -53,6 +93,54 @@ export interface AgentSpeed {
   id: string;
   name: string;
   description: string | null;
+}
+
+// Older catalogs only carry the array. The selected-model endpoint always
+// identifies its answer, and can never complete with another deferral.
+interface EffortResponse {
+  effortStatus?: ModelReasoning["type"];
+  efforts: string[];
+  defaultEffort: string | null;
+}
+
+type AgentModelList = Omit<AgentModels, "models"> & {
+  models: (Omit<AgentModel, "reasoning"> & EffortResponse)[];
+};
+
+function modelReasoning(response: EffortResponse): ModelReasoning {
+  if (response.effortStatus === "deferred") {
+    if (response.efforts.length || response.defaultEffort) {
+      throw new Error("Unexpected levels on a deferred model");
+    }
+    return { type: "deferred" };
+  }
+
+  const status =
+    response.effortStatus ??
+    (response.efforts.length ? "available" : "unsupported");
+  return resolvedReasoning(response, status);
+}
+
+function resolvedReasoning(
+  response: EffortResponse,
+  status: ResolvedReasoning["type"],
+): ResolvedReasoning {
+  const levels = response.efforts.map((value) => value.trim());
+  const level = response.defaultEffort?.trim();
+  if (status === "unsupported" && !levels.length && !level) {
+    return { type: "unsupported" };
+  }
+
+  if (status !== "available" || !levels.length || !levels.every(Boolean)) {
+    throw new Error("Inconsistent reasoning levels");
+  }
+
+  const [first, ...rest] = levels;
+  return {
+    type: "available",
+    levels: [first, ...rest],
+    defaultLevel: level && levels.includes(level) ? level : null,
+  };
 }
 
 export async function getAgentPermissions(

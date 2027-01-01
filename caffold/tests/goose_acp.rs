@@ -85,6 +85,11 @@ impl Peer {
     }
 
     async fn rename(&self, task: &Task, name: &str) -> Value {
+        self.tool(task, "rename_current_task", json!({"name":name}))
+            .await
+    }
+
+    async fn tool(&self, task: &Task, name: &str, arguments: Value) -> Value {
         let binding = self.binding(task);
         let client = Client::new();
         let request = |id: u8, method: &str, params: Value| {
@@ -101,18 +106,14 @@ impl Peer {
             .send()
             .await
             .unwrap();
-        let result = request(
-            2,
-            "tools/call",
-            json!({"name":"rename_current_task","arguments":{"name":name}}),
-        )
-        .header("mcp-session-id", &init.headers()["mcp-session-id"])
-        .send()
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
+        let result = request(2, "tools/call", json!({"name":name,"arguments":arguments}))
+            .header("mcp-session-id", &init.headers()["mcp-session-id"])
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
         serde_json::from_str(&result).unwrap()
     }
 
@@ -135,6 +136,19 @@ impl Peer {
             .get(&format!("/api/agent/models?provider=goose{suffix}"))
             .await
             .unwrap()
+    }
+
+    async fn efforts(&self, task: Option<&Task>, model: &str) -> Value {
+        let mut request = self
+            .app
+            .request(Method::GET, "/api/agent/efforts")
+            .query(&[("provider", "goose"), ("model", model)]);
+        if let Some(task) = task {
+            request = request.query(&[("taskId", task.thread_id())]);
+        }
+
+        let response = request.send().await.unwrap();
+        from_str(&response.text().await.unwrap()).unwrap()
     }
 
     async fn prompt(&self, task: &Task, body: Value) -> Value {
@@ -216,9 +230,17 @@ async fn goose_keeps_an_unlisted_default_when_its_isolated_probe_is_rejected() {
         "{menu}"
     );
     assert_eq!(models[0]["isDefault"], true);
-    assert_eq!(models[0]["efforts"], json!([]));
+    assert_eq!(models[0]["effortStatus"], "deferred");
     assert_eq!(models[1]["model"], selected);
-    assert_eq!(models[1]["efforts"], json!(["off", "low", "high"]));
+    assert_eq!(models[1]["effortStatus"], "deferred");
+
+    let rejected = peer.efforts(None, r#"["openrouter","org/unlisted"]"#).await;
+    assert!(rejected.get("error").is_some(), "{rejected}");
+    assert_eq!(peer.models(None).await, menu);
+
+    let levels = peer.efforts(None, selected).await;
+    assert_eq!(levels["effortStatus"], "available");
+    assert_eq!(levels["efforts"], json!(["off", "low", "high"]));
 }
 
 #[tokio::test]
@@ -300,6 +322,43 @@ async fn a_bot_stops_after_the_provider_changes_but_the_model_fails() {
 }
 
 #[tokio::test]
+async fn a_model_only_change_uses_the_live_level_with_or_without_a_preview() {
+    let peer = Peer::start(FAKE, "").await;
+    let model = r#"["openrouter","org/test"]"#;
+    peer.app
+        .post("/api/goose/visibility", json!({"key":model,"visible":true}))
+        .await
+        .unwrap();
+
+    for preview in [false, true] {
+        let task = peer.create().await;
+        if preview {
+            assert_eq!(peer.efforts(None, model).await["defaultEffort"], "low");
+        }
+
+        let response = peer
+            .app
+            .request(
+                Method::PATCH,
+                &format!("/api/tasks/{}/settings", task.thread_id()),
+            )
+            .header("content-type", "application/json")
+            .body(json!({"change":{"model": model}}).to_string())
+            .send()
+            .await
+            .unwrap();
+        let changed: Value = from_str(&response.text().await.unwrap()).unwrap();
+
+        assert_eq!(changed["settings"]["model"], model, "{changed}");
+        assert_eq!(changed["settings"]["effort"], "off", "{changed}");
+        assert_eq!(
+            peer.efforts(Some(&task), model).await["defaultEffort"],
+            "off"
+        );
+    }
+}
+
+#[tokio::test]
 async fn goose_offers_model_specific_efforts_before_sending_and_preserves_the_live_choice() {
     let peer = Peer::start(FAKE, "").await;
     let selected = r#"["openrouter","org/test"]"#;
@@ -309,16 +368,26 @@ async fn goose_offers_model_specific_efforts_before_sending_and_preserves_the_li
             .await
             .unwrap();
     }
+    let initial = peer.models(None).await;
+    for model in initial["models"].as_array().unwrap() {
+        assert_eq!(model["effortStatus"], "deferred", "{initial}");
+    }
+
+    let levels = peer.efforts(None, selected).await;
+    assert_eq!(levels["efforts"], json!(["off", "low", "high"]));
+    assert_eq!(levels["defaultEffort"], "low");
+
+    let cached = peer.models(None).await;
+    assert_eq!(cached["models"][0]["effortStatus"], "deferred");
+    assert_eq!(cached["models"][1]["effortStatus"], "available");
+    assert_eq!(cached["models"][2]["effortStatus"], "deferred");
+
+    let fixed = peer.efforts(None, r#"["chatgpt_codex","test"]"#).await;
+    assert_eq!(fixed["effortStatus"], "unsupported");
+    assert_eq!(fixed["efforts"], json!([]));
+
     let before = peer.models(None).await;
-    let models = &before["models"];
-    assert_eq!(models[0]["efforts"], json!([]));
-    assert_eq!(
-        models[1]["efforts"],
-        json!(["off", "low", "high"]),
-        "{before}"
-    );
-    assert_eq!(models[1]["defaultEffort"], "low");
-    assert_eq!(models[2]["efforts"], json!([]), "wrong model returned");
+    assert_eq!(before["models"][0]["effortStatus"], "unsupported");
     assert_eq!(
         peer.db()
             .query_row("SELECT count(*) FROM sessions", [], |row| row
@@ -346,11 +415,78 @@ async fn goose_offers_model_specific_efforts_before_sending_and_preserves_the_li
         .post("/api/goose/refresh?force=true", json!({}))
         .await
         .unwrap();
-    assert_eq!(peer.models(None).await["models"][1]["defaultEffort"], "off");
+    assert_eq!(
+        peer.models(None).await["models"][1]["effortStatus"],
+        "deferred"
+    );
+    assert_eq!(peer.efforts(None, selected).await["defaultEffort"], "off");
     assert_eq!(
         peer.models(Some(&task)).await["models"][1]["defaultEffort"],
         "high"
     );
+}
+
+#[tokio::test]
+async fn a_hidden_or_mismatched_pair_cannot_lend_its_levels_to_the_picker() {
+    let peer = Peer::start(FAKE, "").await;
+    let hidden = r#"["openrouter","org/test"]"#;
+    let wrong = r#"["openrouter","org/slow"]"#;
+
+    for key in [hidden, "invalid", r#"["openrouter","missing"]"#, ""] {
+        let result = peer.efforts(None, key).await;
+        assert!(result.get("error").is_some(), "{result}");
+    }
+
+    peer.app
+        .post("/api/goose/visibility", json!({"key":wrong,"visible":true}))
+        .await
+        .unwrap();
+    let mismatch = peer.efforts(None, wrong).await;
+    assert!(mismatch.get("error").is_some(), "{mismatch}");
+    assert_eq!(
+        peer.models(None).await["models"][1]["effortStatus"],
+        "deferred"
+    );
+}
+
+#[tokio::test]
+async fn mcp_resolves_the_requested_pair_and_keeps_the_catalog_on_failure() {
+    let peer = Peer::start(FAKE, "").await;
+    let task = peer.create().await;
+    let valid = r#"["openrouter","org/test"]"#;
+    let wrong = r#"["openrouter","org/slow"]"#;
+    for key in [valid, wrong] {
+        peer.app
+            .post("/api/goose/visibility", json!({"key":key,"visible":true}))
+            .await
+            .unwrap();
+    }
+
+    for key in [wrong, valid] {
+        let response = peer
+            .tool(
+                &task,
+                "list_agent_options",
+                json!({"provider":"goose","model":key}),
+            )
+            .await;
+        assert_eq!(response["result"]["isError"], false, "{response}");
+        let answer: Value =
+            from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+
+        assert_eq!(answer["models"][2]["effortStatus"], "deferred");
+        if key == wrong {
+            assert!(answer["effortsUnavailable"].is_string(), "{answer}");
+            assert_eq!(answer["models"][1]["effortStatus"], "deferred");
+        } else {
+            assert!(answer.get("effortsUnavailable").is_none(), "{answer}");
+            assert_eq!(answer["models"][1]["effortStatus"], "available");
+            assert_eq!(
+                answer["models"][1]["efforts"],
+                json!(["off", "low", "high"])
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -599,6 +735,9 @@ async fn goose_switches_in_place_while_other_tasks_keep_their_settings() {
     let cold = a.detail().await;
     assert_eq!(cold["model"], changed);
     assert_eq!(cold["reasoningEffort"], "high", "{cold}");
+    let stopped = peer.efforts(Some(&a), changed).await;
+    assert_eq!(stopped["defaultEffort"], "high", "{stopped}");
+    assert!(peer.efforts(Some(&b), changed).await.get("error").is_some());
     assert_eq!(
         peer.models(Some(&a)).await["models"][1]["defaultEffort"],
         "high"
@@ -717,6 +856,14 @@ async fn goose_requires_a_valid_new_choice_to_resume_without_the_old_provider() 
             .unwrap()
             .contains("unavailable")
     );
+    assert_eq!(current["effortStatus"], "deferred");
+    assert!(
+        peer.efforts(Some(&task), previous)
+            .await
+            .get("error")
+            .is_some()
+    );
+
     let refused = peer
         .prompt(&task, json!({"prompt":"unchanged","model":previous}))
         .await;
@@ -1098,6 +1245,8 @@ async fn goose_live_previews_another_models_efforts_outside_the_task_profile() {
     let menu = peer.models(Some(&task)).await;
     let options = menu["models"].as_array().unwrap();
     let alternative = options.iter().find(|m| m["model"] == selected).unwrap();
+    assert_eq!(alternative["effortStatus"], "deferred");
+    let alternative = peer.efforts(Some(&task), selected).await;
     assert!(
         alternative["efforts"]
             .as_array()
@@ -1149,7 +1298,14 @@ async fn goose_live_previews_another_models_efforts_outside_the_task_profile() {
         .unwrap();
     assert_eq!(resumed["defaultEffort"], "high");
     let global = peer.models(None).await;
-    assert_eq!(global["models"], menu["models"]);
+    let shared = global["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model"] == selected)
+        .unwrap();
+    assert_eq!(shared["efforts"], alternative["efforts"]);
+    assert_eq!(shared["defaultEffort"], alternative["defaultEffort"]);
     server.abort();
 }
 

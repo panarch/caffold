@@ -41,7 +41,6 @@ mod store;
 mod uploads;
 
 use super::archived::ArchivedTaskRecord;
-use agent::{agent_installations, agent_models, agent_permissions};
 #[cfg(test)]
 use commands::managed_task_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};
@@ -91,9 +90,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(antigravity::router())
         .merge(goose::router())
         .route("/api/tasks/{task_id}/handoff", post(handoff::create))
-        .route("/api/agent/models", get(agent_models))
-        .route("/api/agent/permissions", get(agent_permissions))
-        .route("/api/agent/installations", get(agent_installations))
+        .merge(agent::router())
         .route(
             "/api/tasks",
             get(list_managed_tasks)

@@ -497,7 +497,14 @@ could not be asked is listed in red and, when browsed, shows why with a button
 that opens its Settings page, closing any dialog the menu sits in. An agent
 that is not installed is left out, except a Task's own agent, which is listed
 the same way; when no agent is installed, the menu says so and offers
-Settings. The model menu offers a model's speeds
+Settings.
+
+Some models need a separate check for reasoning levels. The model menu
+stays open for other choices while the check runs. Send waits for the
+answer. If the check fails, open the model menu and choose **Retry** or
+select another model. Models with no adjustable level omit this control.
+
+The model menu offers a model's speeds
 after **Normal**, under the names its agent gives them, and the closed model
 control marks a faster speed with a lightning bolt, or a rocket for
 **Ultrafast**. Section New fixes cwd to

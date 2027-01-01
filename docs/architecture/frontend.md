@@ -2076,6 +2076,15 @@ when a person cancels full access. Each picker declares its own keyboard
 targets and applies shared button, option, and popover styles from
 `turn-options/component-styles/`.
 
+For a [deferred model](agent-runtimes.md#a-task-belongs-to-one-agent),
+`caffold-turn-options` requests reasoning levels only for the selection,
+including an automatic or remembered choice. It checks permissions
+independently. Changing the Task or model or disconnecting the control
+retires the request. Only its current response can update the selected
+entry. A failed request stays unresolved until a retry, a new selection
+or a confirmed catalog answer. Submission requires both the model's
+reasoning information and an allowed permission mode.
+
 In an existing Task or Bot, `caffold:turn-options-setting` carries one explicit
 choice through the Composer and Conversation Pane to the active detail owner.
 List refreshes still emit display updates only. The owner holds submission

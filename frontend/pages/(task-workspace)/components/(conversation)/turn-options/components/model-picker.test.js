@@ -12,13 +12,13 @@ test("browsing a same-named model on another agent keeps only the original choic
   const picker = Object.assign(new ModelPicker(), { performUpdate() {} });
   const selected = {
     provider: "codex", model: "shared", displayName: "Codex Shared",
-    supportedReasoningEfforts: [], speeds: [],
+    speeds: [],
   };
   const other = { ...selected, provider: "claude", displayName: "Claude Shared" };
   picker.setSnapshot({
     agents: [answered("codex"), answered("claude")], browse: "codex",
-    offered: [selected, other], selected,
-    effort: "", speed: "default", provider: "", unavailableReason: "",
+    offered: [selected, other], selected: { ...selected, reasoning: { type: "unsupported" }, speed: "default" },
+    provider: "", unavailableReason: "",
     noAgentInstalled: false, showLoading: false, locked: false,
     lockedReason: "", placement: "below",
   });
@@ -128,9 +128,9 @@ function mountPicker(snapshot) {
   picker.setSnapshot({
     offered: [{
       provider: "codex", model: "gpt-6-astra", displayName: "GPT-6-Astra",
-      supportedReasoningEfforts: [], speeds: [],
+      speeds: [],
     }],
-    browse: "", selected: null, effort: "", speed: "default", provider: "",
+    browse: "", selected: null, provider: "",
     unavailableReason: "", noAgentInstalled: false, showLoading: false,
     locked: false, lockedReason: "", placement: "below",
     ...snapshot,

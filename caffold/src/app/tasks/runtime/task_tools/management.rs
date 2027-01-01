@@ -347,7 +347,7 @@ impl TaskRuntime {
             }
         };
 
-        let offered = self.agent_models_for(provider, task_id.as_deref()).await;
+        let mut offered = self.agent_models_for(provider, task_id.as_deref()).await;
         let model = model.or(saved_model).or_else(|| {
             offered
                 .models
@@ -355,6 +355,26 @@ impl TaskRuntime {
                 .find(|entry| entry.model.is_default)
                 .map(|entry| entry.model.model.clone())
         });
+
+        // MCP callers can request the levels for one entry without waiting on
+        // the rest of the catalog. Keep the list usable if that lookup fails.
+        let mut effort_error = None;
+        if let Some(id) = model.as_deref()
+            && let Some(entry) = offered
+                .models
+                .iter_mut()
+                .find(|entry| entry.model.model == id)
+            && entry.model.reasoning.is_deferred()
+        {
+            match self
+                .agent_reasoning_for(provider, task_id.as_deref(), id)
+                .await
+            {
+                Ok(levels) => entry.model.reasoning = levels,
+                Err(error) => effort_error = Some(error.into_error_body().message),
+            }
+        }
+
         let permissions = match cwd {
             Ok(cwd) => {
                 self.agent_permissions_for(provider, &cwd, model.as_deref(), task_id.as_deref())
@@ -367,6 +387,9 @@ impl TaskRuntime {
             "provider": provider, "installed": offered.installed,
             "unavailable": offered.unavailable, "models": offered.models, "permissionModel": model,
         });
+        if let Some(message) = effort_error {
+            answer["effortsUnavailable"] = json!(message);
+        }
         match permissions {
             Ok(modes) => answer["permissionModes"] = json!(modes),
             Err(error) => {
@@ -529,7 +552,7 @@ fn tool_error(error: ApiError) -> String {
 mod tests {
     use super::*;
     use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
-    use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE};
+    use crate::agent::driver::{ModelOption, ModelReasoning, REVIEWED_PERMISSION_MODE};
     use crate::app::decision_model::test_reviewer;
     use crate::app::tasks::test_support::{
         manage_test_thread, resumed_task, task_state_with_codex_client, task_state_with_grok,
@@ -567,8 +590,10 @@ mod tests {
                 display_name: "Opus".into(),
                 description: None,
                 is_default: true,
-                default_effort: Some("high".into()),
-                efforts: vec!["high".into(), "xhigh".into()],
+                reasoning: ModelReasoning::known(
+                    vec!["high".into(), "xhigh".into()],
+                    Some("high".into()),
+                ),
                 speeds: vec![],
                 supports_auto_mode: true,
             }])
