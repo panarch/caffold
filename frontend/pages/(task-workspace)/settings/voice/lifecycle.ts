@@ -27,10 +27,8 @@ export interface VoiceSettings {
   selected: string;
   whisper: {
     model: string;
-    revision: string;
     bytes: number;
     installed: boolean;
-    loaded: boolean;
     downloading: boolean;
     downloadError: string | null;
   };
@@ -53,7 +51,13 @@ export interface VoiceSettingsSnapshot {
   message: string;
   /** Why the server refused the last keyword list, shown beside the list. */
   keywordsMessage: string;
+  /** Why the last key change failed, shown in the key's dialog. */
+  keyMessage: string;
 }
+
+// Where a failure is shown. One that leaves the settings out of date is the
+// page's to show, and a key's dialog shows its own as well.
+type FailurePlace = "page" | "keywords" | "key";
 
 type Request = () => Promise<unknown>;
 
@@ -101,7 +105,7 @@ export class VoiceSettingsLifecycle {
   private settings: VoiceSettings | null = null;
   private fresh = false;
   private failure: Pick<Error, "message"> | null = null;
-  private failureBesideKeywords = false;
+  private failurePlace: FailurePlace = "page";
   snapshot: VoiceSettingsSnapshot;
 
   constructor({
@@ -205,6 +209,7 @@ export class VoiceSettingsLifecycle {
     return this.mutate(
       () => this.requests.storeKey(provider, key),
       copy.aPIKeyCouldNotBeSaved,
+      "key",
     );
   }
 
@@ -212,7 +217,16 @@ export class VoiceSettingsLifecycle {
     return this.mutate(
       () => this.requests.removeKey(provider),
       copy.aPIKeyCouldNotBeRemoved,
+      "key",
     );
+  }
+
+  /** The key's dialog closed, and what it said about a key goes with it. */
+  dismissKeyFailure() {
+    if (this.failurePlace !== "key" || !this.failure) return;
+    if (this.fresh) this.failure = null;
+    this.failurePlace = "page";
+    this.publish();
   }
 
   /** Sends the lines as written; the server trims and checks them. */
@@ -220,19 +234,24 @@ export class VoiceSettingsLifecycle {
     return this.mutate(
       () => this.requests.saveKeywords(lines),
       copy.keywordsCouldNotBeSaved,
-      { refusalBesideKeywords: true },
+      "keywords",
     );
   }
 
-  /** Resolves `true` only when the server accepted the change. */
+  /**
+   * Resolves `true` only when the server accepted the change. Settings that
+   * are no longer current lock every change but a key's: its dialog is still
+   * open, and the answer to another try brings them up to date.
+   */
   private async mutate(
     request: Request,
     failureMessage: LocalizedText,
-    { refusalBesideKeywords = false } = {},
+    place: FailurePlace = "page",
   ) {
+    const known = place === "key" ? this.settings !== null : this.fresh;
     if (
       !this.active ||
-      !this.fresh ||
+      !known ||
       (this.phase !== PHASES.IDLE && this.phase !== PHASES.POLLING)
     )
       return false;
@@ -254,11 +273,7 @@ export class VoiceSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.fail(
-        error,
-        failureMessage,
-        rejectedByServer && refusalBesideKeywords,
-      );
+      this.fail(error, failureMessage, place);
       this.settle();
       return false;
     }
@@ -267,16 +282,17 @@ export class VoiceSettingsLifecycle {
   private accept(settings: VoiceSettings) {
     this.settings = settings;
     this.fresh = true;
-    this.failure = null;
+    // A download being polled leaves the key's dialog saying what went wrong.
+    if (this.failurePlace !== "key") this.failure = null;
   }
 
   private fail(
     error: unknown,
     fallback: LocalizedText,
-    besideKeywords = false,
+    place: FailurePlace = "page",
   ) {
     this.failure = displayFailure(error, fallback, { allowEmpty: true });
-    this.failureBesideKeywords = besideKeywords;
+    this.failurePlace = place;
   }
 
   /** Leaves a request for the phase the last known settings call for. */
@@ -338,18 +354,20 @@ export class VoiceSettingsLifecycle {
   }
 
   private currentSnapshot(): VoiceSettingsSnapshot {
-    const failure = this.failure;
-    const besideKeywords = this.failureBesideKeywords;
+    const { failure, failurePlace: place, fresh } = this;
     return {
       settings: this.settings,
-      fresh: this.fresh,
+      fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
-      retry: this.phase === PHASES.IDLE && !this.fresh,
+      retry: this.phase === PHASES.IDLE && !fresh,
       get message() {
-        return besideKeywords ? "" : (failure?.message ?? "");
+        return place === "page" || !fresh ? (failure?.message ?? "") : "";
       },
       get keywordsMessage() {
-        return besideKeywords ? (failure?.message ?? "") : "";
+        return place === "keywords" && fresh ? (failure?.message ?? "") : "";
+      },
+      get keyMessage() {
+        return place === "key" ? (failure?.message ?? "") : "";
       },
     };
   }
@@ -373,11 +391,9 @@ function normalizeVoiceSettings(payload: unknown): VoiceSettings {
     VOICE_PROVIDERS.includes(`${value.selected}`) &&
     whisper &&
     typeof whisper.model === "string" &&
-    typeof whisper.revision === "string" &&
     Number.isFinite(whisper.bytes) &&
-    [whisper.installed, whisper.loaded, whisper.downloading].every(
-      (field) => typeof field === "boolean",
-    ) &&
+    typeof whisper.installed === "boolean" &&
+    typeof whisper.downloading === "boolean" &&
     (whisper.downloadError === null ||
       typeof whisper.downloadError === "string") &&
     VOICE_KEY_PROVIDERS.every(
@@ -395,10 +411,8 @@ function normalizeVoiceSettings(payload: unknown): VoiceSettings {
     selected: settings.selected,
     whisper: {
       model: settings.whisper.model,
-      revision: settings.whisper.revision,
       bytes: settings.whisper.bytes,
       installed: settings.whisper.installed,
-      loaded: settings.whisper.loaded,
       downloading: settings.whisper.downloading,
       downloadError: settings.whisper.downloadError,
     },

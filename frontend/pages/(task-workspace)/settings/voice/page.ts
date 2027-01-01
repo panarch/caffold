@@ -1,24 +1,36 @@
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { live } from "lit/directives/live.js";
 import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   directionalValue,
   syncTextFieldDirection,
   message as translate,
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
-import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import { copy } from "./page.locale.js";
-import "../components/detail-list.js";
 import "../components/alert.js";
+import "../components/provider-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
+import type {
+  CaffoldSettingsProviderList,
+  SettingsKeyRemoveDetail,
+  SettingsKeySaveDetail,
+  SettingsProviderActionDetail,
+  SettingsProviderChooseDetail,
+  SettingsProviderRow,
+  SettingsProviderSetup,
+} from "../components/provider-list.js";
 import {
   VOICE_KEY_PROVIDERS,
   type VoiceKeyProvider,
@@ -31,37 +43,6 @@ import {
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
-
-const PROVIDER_CHOICES = Object.freeze([
-  {
-    id: "whisper",
-    label: "Whisper",
-    get detail() {
-      return translate(copy.transcribesOnHostAfterOneTimeModelDownload);
-    },
-  },
-  {
-    id: "openai",
-    label: "OpenAI",
-    get detail() {
-      return translate(copy.sendsEachRecordingOpenAIWithAPIKeySavedHere);
-    },
-  },
-  {
-    id: "gemini",
-    label: "Gemini",
-    get detail() {
-      return translate(copy.sendsEachRecordingGoogleGeminiWithAPIKeySaved);
-    },
-  },
-  {
-    id: "grok",
-    label: "Grok",
-    get detail() {
-      return translate(copy.sendsEachRecordingGrokWithAPIKeySavedHere);
-    },
-  },
-]);
 
 const KEY_PROVIDER_NAMES: Readonly<Record<VoiceKeyProvider, string>> =
   Object.freeze({ openai: "OpenAI", gemini: "Gemini", grok: "Grok" });
@@ -78,6 +59,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     retry: false,
     message: "",
     keywordsMessage: "",
+    keyMessage: "",
   };
 
   static override styles = [
@@ -101,10 +83,11 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
+  private readonly dialogHints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
-  private readonly choiceLabels = new DrawnRefs<HTMLLabelElement>(this);
-  private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
+  private readonly providers = new DrawnRef<CaffoldSettingsProviderList>(this);
+  private readonly deleteDialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly keywords = new DrawnRef<HTMLTextAreaElement>(this);
 
   override disconnectedCallback() {
@@ -120,37 +103,23 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
 
   deactivate() {
     this.active = false;
+    this.providers.value?.closeKeyDialog({ focusOpener: false });
+    this.deleteDialog.value?.close(undefined, { focusOpener: false });
     this.lifecycle.deactivate();
   }
 
   override render() {
-    const { settings, fresh, busy, retry, message, keywordsMessage } =
-      this.snapshot;
+    const {
+      settings,
+      fresh,
+      busy,
+      retry,
+      message,
+      keywordsMessage,
+      keyMessage,
+    } = this.snapshot;
     const locked = busy || !fresh || !settings;
     const whisper = settings?.whisper ?? null;
-    const whisperRows = [
-      {
-        key: "model",
-        label: translate(copy.model),
-        value: whisper?.model,
-        kind: "code",
-      },
-      {
-        key: "revision",
-        label: translate(copy.revision),
-        value: whisper?.revision.slice(0, 7),
-        kind: "code",
-      },
-      {
-        key: "status",
-        label: translate(copy.status),
-        value: whisperStatus(whisper),
-      },
-    ] as const;
-    const downloadShown = Boolean(
-      whisper && !whisper.installed && !whisper.downloading,
-    );
-    const removeShown = Boolean(whisper?.installed && !whisper.downloading);
     const whisperSelected = settings?.selected === "whisper";
 
     return html`
@@ -193,97 +162,29 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             ?hidden=${!message}
           >${message}</caffold-settings-alert>
           <fieldset
-            class="settings-voice-options"
+            class="settings-voice-providers"
             aria-describedby=${PROVIDER_DESCRIPTION}
             aria-busy=${String(busy)}
           >
             <legend class="sr-only">${translate(copy.speechTextProvider)}</legend>
-            ${PROVIDER_CHOICES.map(
-              (choice) => html`
-                <label ${drawn(this.choiceLabels.of(choice.id))}>
-                  <input
-                    ${this.hints.radio({
-                      id: `provider:${choice.id}`,
-                      label: translate(copy.useLabelForVoiceInput, {
-                        label: choice.label,
-                      }),
-                      action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
-                      when: settings?.selected !== choice.id,
-                      anchor: () => this.choiceLabels.get(choice.id),
-                    })}
-                    type="radio"
-                    name="voice-provider"
-                    value=${choice.id}
-                    .checked=${live(settings?.selected === choice.id)}
-                    ?disabled=${locked}
-                    @change=${this.chooseProvider}
-                  >
-                  <span class="settings-voice-option-copy">
-                    <strong>${choice.label}</strong>
-                    <span>${choice.detail}</span>
-                  </span>
-                </label>
-              `,
-            )}
+            <caffold-settings-provider-list
+              ${drawn(this.providers)}
+              .rows=${this.providerRows(settings)}
+              .chosen=${settings?.selected ?? ""}
+              .locked=${locked}
+              .busy=${busy}
+              .keyFailure=${keyMessage}
+              @caffold:settings-provider-choose=${this.chooseProvider}
+              @caffold:settings-provider-action=${this.manageModel}
+              @caffold:settings-key-save=${this.saveKey}
+              @caffold:settings-key-remove=${this.removeKey}
+              @caffold:settings-key-close=${this.dismissKeyFailure}
+            ></caffold-settings-provider-list>
           </fieldset>
-          <section
-            class="settings-voice-provider"
-            data-provider="whisper"
-            aria-labelledby="settings-voice-whisper-title"
-          >
-            <h2 id="settings-voice-whisper-title">Whisper</h2>
-            <caffold-settings-detail-list
-              .rows=${whisperRows}
-            ></caffold-settings-detail-list>
-            <caffold-settings-alert
-              class="settings-voice-download-error"
-              ?hidden=${!whisper?.downloadError}
-            >${whisper?.downloadError ?? ""}</caffold-settings-alert>
-            <div class="settings-voice-actions">
-              <button
-                ${this.hints.button({
-                  id: "download-model",
-                  label: translate(copy.downloadWhisperModel),
-                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                })}
-                type="button"
-                class="settings-button"
-                data-action="download-model"
-                ?hidden=${!downloadShown}
-                ?disabled=${locked}
-                @click=${this.downloadModel}
-              >${inlineIcon("Download", "", "settings-button-icon")}${translate(copy.download)}</button>
-              <button
-                ${this.hints.button({
-                  id: "cancel-download",
-                  label: translate(copy.cancelWhisperDownload),
-                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                })}
-                type="button"
-                class="settings-button"
-                data-action="cancel-download"
-                ?hidden=${!whisper?.downloading}
-                ?disabled=${locked}
-                @click=${this.removeModel}
-              >${inlineIcon("X", "", "settings-button-icon")}${translate(copy.cancelDownload)}</button>
-              <button
-                ${this.hints.button({
-                  id: "remove-model",
-                  label: translate(copy.deleteWhisperModel),
-                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                })}
-                type="button"
-                class="settings-button"
-                data-action="remove-model"
-                ?hidden=${!removeShown}
-                ?disabled=${locked}
-                @click=${this.removeModel}
-              >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.deleteModel)}</button>
-            </div>
-          </section>
-          ${VOICE_KEY_PROVIDERS.map((provider) =>
-            this.keyProvider(provider, settings, locked),
-          )}
+          <caffold-settings-alert
+            class="settings-voice-download-error"
+            ?hidden=${!whisper?.downloadError}
+          >${whisper?.downloadError ?? ""}</caffold-settings-alert>
           <form
             class="settings-voice-keywords"
             data-voice-form="keywords"
@@ -336,6 +237,8 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
           </form>
         </div>
       </div>
+
+      ${this.modelDeleteDialog(whisper)}
     `;
   }
 
@@ -355,7 +258,27 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     scopeId = "settings:voice",
     ...pull
   }: ActionHintPull = {}) {
-    return this.hints.scope({ ...pull, scopeId });
+    return mergeActionHintScopes(
+      this.hints.scope({ ...pull, scopeId }),
+      this.providers.value?.actionHintScope({
+        ...pull,
+        scopeId,
+        clipRoots: [
+          this,
+          this.scrollport.value as HTMLDivElement,
+          ...(pull.clipRoots ?? []),
+        ],
+      }),
+    );
+  }
+
+  keyboardNavigationContexts() {
+    return mergeKeyboardNavigationContexts(
+      this.providers.value?.keyboardNavigationContexts(),
+      this.deleteDialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.dialogHints.scope(pull),
+      }),
+    );
   }
 
   scrollSurfaceScope({
@@ -366,101 +289,72 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     return this.surfaces.scope({ ...pull, scopeId, label });
   }
 
-  private keyProvider(
-    provider: VoiceKeyProvider,
-    settings: VoiceSettings | null,
-    locked: boolean,
-  ) {
-    const cloud = settings?.[provider] ?? null;
-    const saved = Boolean(cloud?.keyConfigured);
-    const name = KEY_PROVIDER_NAMES[provider];
-    const rows = [
+  private providerRows(settings: VoiceSettings | null): SettingsProviderRow[] {
+    const chooseLabel = (label: string) =>
+      translate(copy.useLabelForVoiceInput, { label: directionalValue(label) });
+
+    return [
       {
-        key: "model",
-        label: translate(copy.model),
-        value: cloud?.model,
-        kind: "code",
+        id: "whisper",
+        name: "Whisper",
+        detail: settings?.whisper.model,
+        chooseLabel: chooseLabel("Whisper"),
+        setup: settings ? whisperSetup(settings) : undefined,
       },
-      {
-        key: "api-key",
-        label: translate(copy.aPIKey),
-        value: cloud
-          ? saved
-            ? translate(copy.saved)
-            : translate(copy.notSaved)
-          : undefined,
-      },
-    ] as const;
-    const placeholder = saved ? translate(copy.enterNewKeyReplaceSavedOne) : "";
+      ...VOICE_KEY_PROVIDERS.map((provider) => ({
+        id: provider,
+        name: KEY_PROVIDER_NAMES[provider],
+        detail: settings?.[provider].model,
+        chooseLabel: chooseLabel(KEY_PROVIDER_NAMES[provider]),
+        key: {
+          saved: settings?.[provider].keyConfigured,
+          notes: [translate(copy.keyIsUsedOnlyForVoiceInput)],
+          removalNote: translate(copy.voiceInputStopsUntilNewKey),
+        },
+      })),
+    ];
+  }
+
+  private modelDeleteDialog(whisper: VoiceSettings["whisper"] | null) {
+    const cancel = translate(copy.cancel);
+    const remove = translate(copy.deleteModel);
+    const size = directionalValue(formatBytes(whisper?.bytes ?? 0), "ltr");
 
     return html`
-      <section
-        class="settings-voice-provider"
-        data-provider=${provider}
-        aria-labelledby=${`settings-voice-${provider}-title`}
+      <caffold-form-dialog
+        ${drawn(this.deleteDialog)}
+        danger
+        .heading=${translate(copy.deleteWhisperModel)}
+        .keyboardId=${"settings-voice-delete-model"}
+        @close=${this.deleteModel}
       >
-        <h2 id=${`settings-voice-${provider}-title`}>${name}</h2>
-        <caffold-settings-detail-list
-          .rows=${rows}
-        ></caffold-settings-detail-list>
-        <form
-          class="settings-voice-key"
-          data-key-provider=${provider}
-          @submit=${this.saveKey}
-        >
-          <label for=${`settings-voice-${provider}-key`}>${
-            saved ? translate(copy.replaceAPIKey) : translate(copy.aPIKey)
-          }</label>
-          <div class="settings-voice-key-row">
-            <input
-              ${drawn(this.keyInputs.of(provider))}
-              ${this.hints.textbox({
-                id: `key:${provider}`,
-                label: translate(copy.focusNameAPIKey, {
-                  name: directionalValue(name),
-                }),
-                action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
-              })}
-              id=${`settings-voice-${provider}-key`}
-              name="key"
-              type="password"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              placeholder=${placeholder}
-              ?disabled=${locked}
-            >
-            <button
-              ${this.hints.button({
-                id: `save-key:${provider}`,
-                label: translate(copy.saveNameAPIKey, {
-                  name: directionalValue(name),
-                }),
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="submit"
-              class="settings-button"
-              ?disabled=${locked}
-            >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveKey)}</button>
-            <button
-              ${this.hints.button({
-                id: `remove-key:${provider}`,
-                label: translate(copy.removeNameAPIKey, {
-                  name: directionalValue(name),
-                }),
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="button"
-              class="settings-button"
-              data-action="remove-key"
-              data-provider=${provider}
-              ?hidden=${!saved}
-              ?disabled=${locked}
-              @click=${this.removeKey}
-            >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.removeKey)}</button>
-          </div>
-        </form>
-      </section>
+        <p slot="description">
+          ${translate(copy.usingItAgainDownloadsSize, { size })}
+        </p>
+        <button
+          slot="actions"
+          type="button"
+          class="settings-button"
+          value="cancel"
+          ${this.dialogHints.button({
+            id: "cancel",
+            label: cancel,
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+        >${inlineIcon("X", "", "settings-button-icon")}${cancel}</button>
+        <button
+          slot="actions"
+          type="button"
+          class="settings-button"
+          data-emphasis="danger"
+          value="delete"
+          ${this.dialogHints.button({
+            id: "delete",
+            label: remove,
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+        >${inlineIcon("Trash2", "", "settings-button-icon")}${remove}</button>
+      </caffold-form-dialog>
     `;
   }
 
@@ -480,38 +374,50 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     void this.lifecycle.refresh();
   }
 
-  private downloadModel() {
-    void this.lifecycle.startDownload();
+  private chooseProvider({
+    detail,
+  }: CustomEvent<SettingsProviderChooseDetail>) {
+    void this.lifecycle.selectProvider(detail.provider);
   }
 
-  private removeModel() {
+  // Whisper is the one provider here whose button is not about a key.
+  private manageModel({
+    detail: { opener },
+  }: CustomEvent<SettingsProviderActionDetail>) {
+    const whisper = this.snapshot.settings?.whisper;
+    if (whisper?.downloading) {
+      void this.lifecycle.removeModel();
+    } else if (whisper?.installed) {
+      this.deleteDialog.value?.show({ opener });
+    } else {
+      void this.lifecycle.startDownload();
+    }
+  }
+
+  private deleteModel() {
+    if (this.deleteDialog.value?.returnValue !== "delete") return;
     void this.lifecycle.removeModel();
   }
 
-  private removeKey(event: Event) {
-    const provider = (event.currentTarget as HTMLElement).dataset.provider;
-    void this.lifecycle.removeKey(provider ?? "");
-  }
-
-  // A provider the server refused leaves its radio checked until the next
-  // render puts the selected one back.
-  private async chooseProvider(event: Event) {
-    const choice = event.currentTarget as HTMLInputElement;
-    if (!choice.checked) return;
-    if (!(await this.lifecycle.selectProvider(choice.value))) {
-      this.requestUpdate();
+  private async saveKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeySaveDetail>) {
+    const key = this.providers.value?.typedKey ?? "";
+    if (await this.lifecycle.storeKey(provider, key)) {
+      this.providers.value?.closeKeyDialog();
     }
   }
 
-  private async saveKey(event: Event) {
-    event.preventDefault();
-    const form = event.currentTarget as HTMLFormElement;
-    const provider = form.dataset.keyProvider ?? "";
-    const input = this.keyInputs.get(provider);
-    if (!input) return;
-    if (await this.lifecycle.storeKey(provider, input.value)) {
-      input.value = "";
+  private async removeKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeyRemoveDetail>) {
+    if (await this.lifecycle.removeKey(provider)) {
+      this.providers.value?.closeKeyDialog();
     }
+  }
+
+  private dismissKeyFailure() {
+    this.lifecycle.dismissKeyFailure();
   }
 
   private startEditing(event: Event) {
@@ -530,14 +436,35 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   }
 }
 
-function whisperStatus(whisper: VoiceSettings["whisper"] | null) {
-  if (!whisper) return undefined;
-  const size = formatBytes(whisper.bytes);
-  if (whisper.downloading) return translate(copy.downloadingSize, { size });
-  if (!whisper.installed) return translate(copy.notDownloadedSize, { size });
-  return whisper.loaded
-    ? translate(copy.loadedInMemory)
-    : translate(copy.downloaded);
+// Whisper needs its model on the host rather than a key.
+function whisperSetup({
+  selected,
+  whisper,
+}: VoiceSettings): SettingsProviderSetup {
+  const size = directionalValue(formatBytes(whisper.bytes), "ltr");
+
+  if (whisper.downloading) {
+    return {
+      status: translate(copy.downloadingSize, { size }),
+      action: translate(copy.cancelDownload),
+      icon: "X",
+    };
+  }
+
+  if (whisper.installed) {
+    return {
+      status: translate(copy.downloaded),
+      action: translate(copy.deleteModel),
+      icon: "Trash2",
+    };
+  }
+
+  return {
+    status: translate(copy.notDownloadedSize, { size }),
+    needed: selected === "whisper",
+    action: translate(copy.download),
+    icon: "Download",
+  };
 }
 
 function formatBytes(bytes: number) {

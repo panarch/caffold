@@ -3,6 +3,7 @@ import { installBrowserDefaults, mockCodexStatus } from "./support/browser-defau
 import { copilotSettings } from "./support/copilot-settings.js";
 import { mockAgentModels } from "./support/task-fixtures.js";
 import { formDialog } from "./support/form-dialog.js";
+import { providerRow } from "./support/provider-list.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -21,10 +22,8 @@ async function refuseVoiceKeys(page, { displayLocale } = {}) {
         selected: "openai",
         whisper: {
           model: "large-v3-turbo",
-          revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
           bytes: 1_624_555_275,
           installed: true,
-          loaded: false,
           downloading: false,
           downloadError: null,
         },
@@ -51,15 +50,14 @@ async function refuseVoiceKeys(page, { displayLocale } = {}) {
 async function saveGeminiKey(page) {
   await page.goto("/settings/voice");
   const voicePage = page.locator("caffold-settings-voice-page");
-  const key = voicePage.locator('[data-provider="gemini"]').getByLabel("API key");
+  await providerRow(voicePage, "gemini").getByRole("button").click();
+  const dialog = voicePage.locator("caffold-settings-key-dialog");
+  const key = dialog.locator("input");
   await key.fill("not a key");
-  await voicePage
-    .locator('[data-provider="gemini"]')
-    .getByRole("button", { name: "Save key" })
-    .click();
-  const alert = voicePage.locator(".settings-voice-message");
+  await dialog.locator('button[type="submit"]').click();
+  const alert = dialog.locator("caffold-settings-alert");
   await expect(alert).toHaveText("An API key can contain only visible ASCII characters.");
-  return { voicePage, alert, key };
+  return { alert, key };
 }
 
 // Where a line of text starts inside an element: past its border and padding.
@@ -91,7 +89,7 @@ test("draws a refused change as a light red box whose message starts where field
   page,
 }) => {
   await refuseVoiceKeys(page);
-  const { voicePage, alert, key } = await saveGeminiKey(page);
+  const { alert, key } = await saveGeminiKey(page);
 
   await expect(alert).toHaveAttribute("role", "alert");
   const look = await alert.evaluate((element) => {
@@ -110,32 +108,42 @@ test("draws a refused change as a light red box whose message starts where field
     edge: "rgba(0, 0, 0, 0)",
   });
   expect(Math.abs((await textStart(alert, "left")) - (await textStart(key, "left")))).toBeLessThanOrEqual(0.5);
-
-  const [header, box, options] = await Promise.all([
-    voicePage.locator(".settings-content-section > header").boundingBox(),
-    alert.boundingBox(),
-    voicePage.locator(".settings-voice-options").boundingBox(),
-  ]);
-  const above = box.y - (header.y + header.height);
-  const below = options.y - (box.y + box.height);
-  expect(Math.abs(above - below)).toBeLessThanOrEqual(0.5);
 });
 
 test("starts a refused change's message on the right where field text starts in an Arabic interface", { tag: "@server-steady" }, async ({
   page,
 }) => {
   await refuseVoiceKeys(page, { displayLocale: "ar" });
-  await page.goto("/settings/voice");
+  const { alert, key } = await saveGeminiKey(page);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+
+  expect(Math.abs((await textStart(alert, "right")) - (await textStart(key, "right")))).toBeLessThanOrEqual(0.5);
+});
+
+test("stands Voice Input's refused provider a section gap from the header and from the providers", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await refuseVoiceKeys(page);
+  await page.route("**/api/voice/provider", (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: "invalid_voice_provider", message: "The provider cannot be chosen." } },
+    }),
+  );
+  await page.goto("/settings/voice");
   const voicePage = page.locator("caffold-settings-voice-page");
-  const gemini = voicePage.locator('[data-provider="gemini"]');
-  const key = gemini.locator('input[name="key"]');
-  await key.fill("not a key");
-  await gemini.locator('button[type="submit"]').click();
+  await voicePage.getByRole("radio", { name: /^Gemini/ }).click();
   const alert = voicePage.locator(".settings-voice-message");
   await expect(alert).toBeVisible();
 
-  expect(Math.abs((await textStart(alert, "right")) - (await textStart(key, "right")))).toBeLessThanOrEqual(0.5);
+  const [header, box, providers] = await Promise.all([
+    voicePage.locator(".settings-content-section > header").boundingBox(),
+    alert.boundingBox(),
+    voicePage.locator("caffold-settings-provider-list").boundingBox(),
+  ]);
+  const above = box.y - (header.y + header.height);
+  const below = providers.y - (box.y + box.height);
+  expect(Math.abs(above - below)).toBeLessThanOrEqual(0.5);
 });
 
 test("stands Name & Icon's refused name a section gap from the header and from the fields", { tag: "@server-steady" }, async ({
@@ -424,17 +432,15 @@ test("shows a Notifications request that failed as an alert below the status", {
   ).toHaveText("Caffold could not read this browser's notification state.");
 });
 
-test("shows a Whisper download that failed as an alert above Download", { tag: "@server-steady" }, async ({ page }) => {
+test("shows a Whisper download that failed as an alert", { tag: "@server-steady" }, async ({ page }) => {
   await page.route("**/api/voice/settings", (route) =>
     route.fulfill({
       json: {
         selected: "whisper",
         whisper: {
           model: "large-v3-turbo",
-          revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
           bytes: 1_624_555_275,
           installed: false,
-          loaded: false,
           downloading: false,
           downloadError: "The model download failed checksum verification.",
         },
@@ -447,7 +453,7 @@ test("shows a Whisper download that failed as an alert above Download", { tag: "
   );
   await page.goto("/settings/voice");
   await expect(
-    page.locator('caffold-settings-voice-page [data-provider="whisper"] caffold-settings-alert.settings-voice-download-error'),
+    page.locator("caffold-settings-voice-page caffold-settings-alert.settings-voice-download-error"),
   ).toHaveText("The model download failed checksum verification.");
 });
 

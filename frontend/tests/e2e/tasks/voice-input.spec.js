@@ -5,6 +5,8 @@ import {
   installTaskApiFixture,
   taskDetailFixture,
 } from "../support/task-api-fixture.js";
+import { formDialog } from "../support/form-dialog.js";
+import { providerRow, providerStatus } from "../support/provider-list.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import {
   captureReviewScreenshot,
@@ -464,10 +466,8 @@ test("offers voice input again once Voice Input settings finish its setup", { ta
     selected: voice.selected,
     whisper: {
       model: "large-v3-turbo",
-      revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
       bytes: 1_624_555_275,
       installed: false,
-      loaded: false,
       downloading: false,
       downloadError: null,
     },
@@ -506,12 +506,12 @@ test("offers voice input again once Voice Input settings finish its setup", { ta
   const openaiChoice = voicePage.getByRole("radio", { name: /^OpenAI/ });
   await openaiChoice.click();
   await expect(openaiChoice).toBeChecked();
-  const openai = voicePage.locator('[data-provider="openai"]');
-  await openai.getByLabel("API key").fill("sk-e2e-voice");
-  await openai.getByRole("button", { name: "Save key" }).click();
-  await expect(
-    openai.locator('caffold-settings-detail-list [data-key="api-key"] dd'),
-  ).toHaveText("Saved");
+  await providerRow(voicePage, "openai").getByRole("button").click();
+  const dialog = formDialog(page, { name: "OpenAI API key" });
+  await dialog.getByLabel("API key", { exact: true }).fill("sk-e2e-voice");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(providerStatus(voicePage, "openai")).toHaveText("Key saved");
 
   // Opening Voice Input setup was one move, so Back returns to the composer.
   await page.goBack();

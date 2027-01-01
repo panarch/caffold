@@ -1301,28 +1301,30 @@ Settings includes:
   button to read older events when available. Clearing a name restores the browser
   and OS label. Revoking the current device returns it to registration.
 - [Web Previews](#web-previews) for inspecting the server and managing its web previews;
-- Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with
-  the model each provider uses, Whisper's pinned revision, model download,
-  cancellation, and deletion, API keys that can be saved, replaced, or removed
-  but never shown again, and Keywords, one per line, that OpenAI, Gemini, and
-  Grok receive with each recording. While Whisper is chosen, Keywords says that
-  Whisper does not use them and stays editable. A list the server refuses shows
-  the reason between the field and **Save keywords**;
-- [Voice Chat](#voice-chat), with a switch for the menu and Bot details
-  action, available models, OpenAI key permissions, and separate keys for calls. Turning off
-  those entry points keeps an active call on screen;
+- Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, a
+  [row for each](#provider-rows-and-keys) with the model it uses, and Keywords,
+  one per line, that OpenAI, Gemini, and Grok receive with each recording.
+  Whisper's row says whether its model is downloaded, and its button downloads
+  the model, cancels the download, or, once confirmed, deletes the model. While
+  Whisper is chosen, Keywords says that Whisper does not use them and stays
+  editable. A list the server refuses shows the reason between the field and
+  **Save keywords**;
+- [Voice Chat](#voice-chat), with a switch for the menu and Bot details action
+  and a [row for each service](#provider-rows-and-keys) with its models and its
+  separate key for calls. OpenAI's key dialog names the permissions the key
+  needs. Turning off those entry points keeps an active call on screen;
 - Browser Use shows whether the host can run Playwright CLI and its browser,
   saved login profiles, and extra rules. The agent manages profile names and
   purposes in conversation. A person can delete a profile here.
-- Approval Model, where Jev or OpenAI is chosen as the approval model, each
-  model's API key is saved, replaced, or removed but never shown again, and
-  optional extra rules are written below both. The chosen model judges to the
+- Approval Model, where Jev or OpenAI is chosen as the approval model from a
+  [row for each](#provider-rows-and-keys), and optional extra rules are written
+  below both. The chosen model judges to the
   standard of a coding agent's automatic permission mode on its own, holding
   back only what such a mode would stop for; the extra rules only add to that
   standard or take away from it. Rules the server refuses show the reason
-  between the field and **Save extra rules**. Each model's part shows whether
-  its key is saved and what checking that key found when it was saved, such as
-  "Answered by OpenAI". Without a key for the chosen model, **Caffold decides**
+  between the field and **Save extra rules**. Saving a key also checks it with
+  its provider. A key that was saved and could not be checked keeps its dialog
+  open with the reason. Without a key for the chosen model, **Caffold decides**
   stays in every composer's approval-mode list and says what is missing rather
   than disappearing;
 - Codex plan usage, credit balance, and rate-limit reset credits as Codex
@@ -1489,6 +1491,23 @@ used credit cannot be restored. Each request carries its own idempotency key.
 When Caffold cannot confirm the outcome, it offers **Retry previous reset
 request**, which sends that same request again so Codex does not use a second
 credit for it; the other reset actions stay unavailable until then.
+
+### Provider rows and keys
+
+Voice Input, Voice Chat, and Approval Model list each provider once. Under its
+name, a row shows the model or the company it sends to, and whether a key is
+saved. On the pages with a choice, pressing the row chooses the provider. One
+without a key can still be chosen, and its row then says that it needs one. The
+button at the end of the row manages the key and nothing else. Where the row is
+narrow, the button shows only its icon.
+
+Without a key, that button opens a dialog to add one. With a key, it opens a
+menu with **Replace key** and **Remove key**, each with its own dialog. Removing
+asks first and, for the chosen provider, says what stops working. A saved key is
+never shown again, and each page keeps its own. Saving or removing a key leaves
+the chosen provider as it is and closes the dialog. When the server refuses, the
+dialog shows the reason and keeps what was typed. Closing the dialog or leaving
+the page discards it.
 
 ## Product boundaries
 

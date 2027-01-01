@@ -15,10 +15,8 @@ function settings({
     selected,
     whisper: {
       model: "large-v3-turbo",
-      revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
       bytes: 1_624_555_275,
       installed: false,
-      loaded: false,
       downloading: false,
       downloadError: null,
       ...whisper,
@@ -75,7 +73,7 @@ test("accepts only the settings shape the server publishes", async () => {
     { ...settings(), selected: "parakeet" },
     { ...settings(), whisper: { ...settings().whisper, installed: "yes" } },
     { ...settings(), whisper: { ...settings().whisper, downloadError: 5 } },
-    { ...settings(), whisper: { ...settings().whisper, revision: undefined } },
+    { ...settings(), whisper: { ...settings().whisper, bytes: undefined } },
     { ...settings(), openai: undefined },
     { ...settings(), gemini: { keyConfigured: false } },
     { ...settings(), grok: undefined },
@@ -103,7 +101,7 @@ test("accepts only the settings shape the server publishes", async () => {
 test("changes the readiness key only with what decides Composer readiness", () => {
   const base = voiceReadinessKey(settings());
   assert.equal(
-    voiceReadinessKey(settings({ whisper: { loaded: true, downloading: true, downloadError: "failed" } })),
+    voiceReadinessKey(settings({ whisper: { downloading: true, downloadError: "failed" } })),
     base,
   );
   assert.equal(voiceReadinessKey(settings({ keywords: ["Caffold"] })), base);
@@ -132,6 +130,7 @@ test("loads once active and ignores a load that finishes after deactivation", as
     retry: false,
     message: "",
     keywordsMessage: "",
+    keyMessage: "",
   });
 
   lifecycle.deactivate();
@@ -163,6 +162,7 @@ test("a failed load is retryable and invents no settings", async () => {
     retry: true,
     message: "Caffold is unreachable.",
     keywordsMessage: "",
+    keyMessage: "",
   });
   assert.equal(await lifecycle.storeKey("openai", "sk-test"), false);
 
@@ -254,12 +254,35 @@ test("starts and cancels a download while dropping the poll it replaces", async 
 });
 
 test("a server rejection keeps the page current while a transport failure asks to retry", async () => {
+  const answers = [
+    async () => {
+      throw Object.assign(new Error("Choose a voice provider."), { status: 400 });
+    },
+    async () => {
+      throw new Error("Failed to fetch");
+    },
+  ];
+  const { lifecycle, snapshots } = lifecycleWith({
+    select: () => answers.shift()(),
+  });
+
+  lifecycle.activate();
+  await settle();
+  assert.equal(await lifecycle.selectProvider("gemini"), false);
+  assert.equal(snapshots.at(-1).fresh, true);
+  assert.equal(snapshots.at(-1).message, "Choose a voice provider.");
+
+  assert.equal(await lifecycle.selectProvider("gemini"), false);
+  assert.equal(snapshots.at(-1).fresh, false);
+  assert.equal(snapshots.at(-1).retry, true);
+  assert.equal(snapshots.at(-1).settings.selected, "whisper");
+  lifecycle.deactivate();
+});
+
+test("a refused key is the key dialog's to say, until it closes", async () => {
   const { lifecycle, snapshots } = lifecycleWith({
     storeKey: async () => {
       throw Object.assign(new Error("Enter an API key."), { status: 400 });
-    },
-    select: async () => {
-      throw new Error("Failed to fetch");
     },
   });
 
@@ -267,12 +290,62 @@ test("a server rejection keeps the page current while a transport failure asks t
   await settle();
   assert.equal(await lifecycle.storeKey("openai", " "), false);
   assert.equal(snapshots.at(-1).fresh, true);
-  assert.equal(snapshots.at(-1).message, "Enter an API key.");
+  assert.equal(snapshots.at(-1).keyMessage, "Enter an API key.");
+  assert.equal(snapshots.at(-1).message, "");
 
-  assert.equal(await lifecycle.selectProvider("gemini"), false);
-  assert.equal(snapshots.at(-1).fresh, false);
+  lifecycle.dismissKeyFailure();
+  assert.equal(snapshots.at(-1).keyMessage, "");
+  assert.equal(snapshots.at(-1).message, "");
+  lifecycle.deactivate();
+});
+
+test("a key that never reached the server can be sent again, and leaves the page asking to retry", async () => {
+  const answers = [
+    async () => {
+      throw new Error("Failed to fetch");
+    },
+    async () => {
+      throw new Error("Failed to fetch");
+    },
+    async () => settings({ openai: { keyConfigured: true } }),
+  ];
+  const { lifecycle, snapshots } = lifecycleWith({
+    storeKey: () => answers.shift()(),
+  });
+
+  lifecycle.activate();
+  await settle();
+  assert.equal(await lifecycle.storeKey("openai", "sk-test"), false);
+  assert.equal(snapshots.at(-1).keyMessage, "Failed to fetch");
+  lifecycle.dismissKeyFailure();
+  assert.equal(snapshots.at(-1).keyMessage, "");
+  assert.equal(snapshots.at(-1).message, "Failed to fetch");
   assert.equal(snapshots.at(-1).retry, true);
-  assert.equal(snapshots.at(-1).settings.selected, "whisper");
+  assert.equal(await lifecycle.selectProvider("openai"), false, "every other change waits");
+
+  assert.equal(await lifecycle.storeKey("openai", "sk-test"), false);
+  assert.equal(await lifecycle.storeKey("openai", "sk-test"), true);
+  assert.equal(snapshots.at(-1).fresh, true);
+  assert.equal(snapshots.at(-1).keyMessage, "");
+  assert.equal(snapshots.at(-1).settings.openai.keyConfigured, true);
+  lifecycle.deactivate();
+});
+
+test("a download being polled leaves a refused key's reason in its dialog", async () => {
+  const downloading = settings({ whisper: { downloading: true } });
+  const { lifecycle, snapshots, scheduled } = lifecycleWith({
+    load: async () => downloading,
+    storeKey: async () => {
+      throw Object.assign(new Error("Enter an API key."), { status: 400 });
+    },
+  });
+
+  lifecycle.activate();
+  await settle();
+  assert.equal(await lifecycle.storeKey("openai", " "), false);
+  scheduled.at(-1)();
+  await settle();
+  assert.equal(snapshots.at(-1).keyMessage, "Enter an API key.");
   lifecycle.deactivate();
 });
 

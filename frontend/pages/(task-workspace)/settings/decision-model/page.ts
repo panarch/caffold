@@ -1,23 +1,31 @@
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { live } from "lit/directives/live.js";
 import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  directionalValue,
   syncTextFieldDirection,
   message as translate,
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
-import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
-import "../components/detail-list.js";
 import "../components/alert.js";
+import "../components/provider-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
+import type {
+  CaffoldSettingsProviderList,
+  SettingsKeyRemoveDetail,
+  SettingsKeySaveDetail,
+  SettingsProviderChooseDetail,
+  SettingsProviderRow,
+} from "../components/provider-list.js";
 import {
   DECISION_MODEL_PROVIDERS,
   type DecisionModelProvider,
@@ -30,21 +38,12 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
-const PROVIDER_CHOICES: Readonly<
-  Record<DecisionModelProvider, { label: string; detail: string }>
+// Jev is TypeSafe's, so its row names who receives the requests.
+const PROVIDERS: Readonly<
+  Record<DecisionModelProvider, { name: string; detail?: string }>
 > = Object.freeze({
-  jev: {
-    label: "Jev",
-    get detail() {
-      return translate(copy.sendsEachPermissionRequestTypeSafeWithAPIKeySaved);
-    },
-  },
-  openai: {
-    label: "OpenAI",
-    get detail() {
-      return translate(copy.sendsEachPermissionRequestOpenAIWithAPIKeySaved);
-    },
-  },
+  jev: { name: "Jev", detail: "TypeSafe" },
+  openai: { name: "OpenAI" },
 });
 
 const PROVIDER_DESCRIPTION =
@@ -60,6 +59,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     retry: false,
     message: "",
     criteriaMessage: "",
+    keyMessage: "",
   };
 
   static override styles = [
@@ -86,8 +86,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly criteria = new DrawnRef<HTMLTextAreaElement>(this);
-  private readonly choiceLabels = new DrawnRefs<HTMLLabelElement>(this);
-  private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
+  private readonly providers = new DrawnRef<CaffoldSettingsProviderList>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -102,12 +101,20 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
 
   deactivate() {
     this.active = false;
+    this.providers.value?.closeKeyDialog({ focusOpener: false });
     this.lifecycle.deactivate();
   }
 
   override render() {
-    const { settings, fresh, busy, retry, message, criteriaMessage } =
-      this.snapshot;
+    const {
+      settings,
+      fresh,
+      busy,
+      retry,
+      message,
+      criteriaMessage,
+      keyMessage,
+    } = this.snapshot;
     const locked = busy || !fresh || !settings;
     return html`
       <div
@@ -146,119 +153,24 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
             ?hidden=${!message}
           >${message}</caffold-settings-alert>
           <fieldset
-            class="settings-decision-model-options"
+            class="settings-decision-model-providers"
             aria-describedby=${PROVIDER_DESCRIPTION}
             aria-busy=${String(busy)}
           >
             <legend class="sr-only">${translate(copy.approvalModel)}</legend>
-            ${DECISION_MODEL_PROVIDERS.map((provider) => {
-              const choice = PROVIDER_CHOICES[provider];
-              return html`
-                <label ${drawn(this.choiceLabels.of(provider))}>
-                  <input
-                    ${this.hints.radio({
-                      id: `provider:${provider}`,
-                      label: translate(copy.useLabelForPermissionDecisions, {
-                        label: choice.label,
-                      }),
-                      action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
-                      when: settings?.selected !== provider,
-                      anchor: () => this.choiceLabels.get(provider),
-                    })}
-                    type="radio"
-                    name="decision-model-provider"
-                    value=${provider}
-                    .checked=${live(settings?.selected === provider)}
-                    ?disabled=${locked}
-                    @change=${this.chooseProvider}
-                  >
-                  <span class="settings-decision-model-option-copy">
-                    <strong>${choice.label}</strong>
-                    <span>${choice.detail}</span>
-                  </span>
-                </label>
-              `;
-            })}
+            <caffold-settings-provider-list
+              ${drawn(this.providers)}
+              .rows=${this.providerRows(settings)}
+              .chosen=${settings?.selected ?? ""}
+              .locked=${locked}
+              .busy=${busy}
+              .keyFailure=${keyMessage}
+              @caffold:settings-provider-choose=${this.chooseProvider}
+              @caffold:settings-key-save=${this.saveKey}
+              @caffold:settings-key-remove=${this.removeKey}
+              @caffold:settings-key-close=${this.dismissKeyFailure}
+            ></caffold-settings-provider-list>
           </fieldset>
-          ${DECISION_MODEL_PROVIDERS.map(
-            (provider) => html`
-              <section
-                class="settings-decision-model-provider"
-                data-provider=${provider}
-                aria-labelledby=${`settings-decision-model-${provider}-title`}
-              >
-                <h2 id=${`settings-decision-model-${provider}-title`}>${
-                  PROVIDER_CHOICES[provider].label
-                }</h2>
-                <caffold-settings-detail-list
-                  .rows=${providerRows(provider, settings)}
-                ></caffold-settings-detail-list>
-                <form
-                  class="settings-decision-model-key"
-                  data-key-provider=${provider}
-                  @submit=${this.saveKey}
-                >
-                  <label for=${`settings-decision-model-${provider}-key`}>${
-                    settings?.[provider].keyConfigured
-                      ? translate(copy.replaceAPIKey)
-                      : translate(copy.aPIKey)
-                  }</label>
-                  <div class="settings-decision-model-key-row">
-                    <input
-                      ${drawn(this.keyInputs.of(provider))}
-                      ${this.hints.textbox({
-                        id: `key:${provider}`,
-                        label: translate(copy.focusLabelAPIKey, {
-                          label: PROVIDER_CHOICES[provider].label,
-                        }),
-                        action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
-                      })}
-                      id=${`settings-decision-model-${provider}-key`}
-                      name="key"
-                      type="password"
-                      autocomplete="off"
-                      autocapitalize="off"
-                      spellcheck="false"
-                      placeholder=${
-                        settings?.[provider].keyConfigured
-                          ? translate(copy.enterNewKeyReplaceSavedOne)
-                          : ""
-                      }
-                      ?disabled=${locked}
-                    >
-                    <button
-                      ${this.hints.button({
-                        id: `save-key:${provider}`,
-                        label: translate(copy.saveLabelAPIKey, {
-                          label: PROVIDER_CHOICES[provider].label,
-                        }),
-                        action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                      })}
-                      type="submit"
-                      class="settings-button"
-                      ?disabled=${locked}
-                    >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveKey)}</button>
-                    <button
-                      ${this.hints.button({
-                        id: `remove-key:${provider}`,
-                        label: translate(copy.removeLabelAPIKey, {
-                          label: PROVIDER_CHOICES[provider].label,
-                        }),
-                        action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                      })}
-                      type="button"
-                      class="settings-button"
-                      data-action="remove-key"
-                      data-provider=${provider}
-                      ?hidden=${!settings?.[provider].keyConfigured}
-                      ?disabled=${locked}
-                      @click=${this.removeKey}
-                    >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.removeKey)}</button>
-                  </div>
-                </form>
-              </section>
-            `,
-          )}
           <form
             class="settings-decision-model-criteria"
             data-decision-model-form="criteria"
@@ -320,7 +232,22 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     scopeId = "settings:decision-model",
     ...pull
   }: ActionHintPull = {}) {
-    return this.hints.scope({ ...pull, scopeId });
+    return mergeActionHintScopes(
+      this.hints.scope({ ...pull, scopeId }),
+      this.providers.value?.actionHintScope({
+        ...pull,
+        scopeId,
+        clipRoots: [
+          this,
+          this.scrollport.value as HTMLDivElement,
+          ...(pull.clipRoots ?? []),
+        ],
+      }),
+    );
+  }
+
+  keyboardNavigationContexts() {
+    return this.providers.value?.keyboardNavigationContexts() ?? [];
   }
 
   scrollSurfaceScope({
@@ -329,6 +256,23 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
+  }
+
+  private providerRows(
+    settings: DecisionModelSettings | null,
+  ): SettingsProviderRow[] {
+    return DECISION_MODEL_PROVIDERS.map((provider) => ({
+      id: provider,
+      ...PROVIDERS[provider],
+      chooseLabel: translate(copy.useLabelForPermissionDecisions, {
+        label: directionalValue(PROVIDERS[provider].name),
+      }),
+      key: {
+        saved: settings?.[provider].keyConfigured,
+        notes: [translate(copy.keyIsUsedOnlyForApprovalModel)],
+        removalNote: translate(copy.approvalModelStopsUntilNewKey),
+      },
+    }));
   }
 
   /**
@@ -351,19 +295,37 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     void this.lifecycle.refresh();
   }
 
-  private removeKey(event: Event) {
-    const provider = (event.currentTarget as HTMLElement).dataset.provider;
-    void this.lifecycle.removeKey(provider ?? "");
+  private chooseProvider({
+    detail,
+  }: CustomEvent<SettingsProviderChooseDetail>) {
+    void this.lifecycle.selectProvider(detail.provider);
   }
 
-  // A provider the server refused leaves its radio checked until the next
-  // render puts the chosen one back.
-  private async chooseProvider(event: Event) {
-    const choice = event.currentTarget as HTMLInputElement;
-    if (!choice.checked) return;
-    if (!(await this.lifecycle.selectProvider(choice.value))) {
-      this.requestUpdate();
+  // A key that was saved and could not be used keeps the dialog open, its
+  // field empty for another.
+  private async saveKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeySaveDetail>) {
+    const key = this.providers.value?.typedKey ?? "";
+    if (!(await this.lifecycle.storeKey(provider, key))) return;
+
+    if (this.snapshot.keyMessage) {
+      this.providers.value?.clearTypedKey();
+    } else {
+      this.providers.value?.closeKeyDialog();
     }
+  }
+
+  private async removeKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeyRemoveDetail>) {
+    if (await this.lifecycle.removeKey(provider)) {
+      this.providers.value?.closeKeyDialog();
+    }
+  }
+
+  private dismissKeyFailure() {
+    this.lifecycle.dismissKeyFailure();
   }
 
   private startEditing(event: Event) {
@@ -380,55 +342,6 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
       this.requestUpdate();
     }
   }
-
-  private async saveKey(event: Event) {
-    event.preventDefault();
-    const form = event.currentTarget as HTMLFormElement;
-    const provider = form.dataset.keyProvider ?? "";
-    const input = this.keyInputs.get(provider);
-    if (!input) return;
-    if (await this.lifecycle.storeKey(provider, input.value)) {
-      input.value = "";
-    }
-  }
-}
-
-function providerRows(
-  provider: DecisionModelProvider,
-  settings: DecisionModelSettings | null,
-) {
-  const saved = settings?.[provider].keyConfigured;
-  return [
-    {
-      key: "api-key",
-      label: translate(copy.aPIKey),
-      value: settings
-        ? saved
-          ? translate(copy.saved)
-          : translate(copy.notSaved)
-        : undefined,
-    },
-    {
-      key: "check",
-      label: translate(copy.lastCheck),
-      value: lastCheckSummary(provider, settings),
-    },
-  ] as const;
-}
-
-function lastCheckSummary(
-  provider: DecisionModelProvider,
-  settings: DecisionModelSettings | null,
-) {
-  if (!settings) return undefined;
-  const { keyConfigured, lastCheck } = settings[provider];
-  if (!keyConfigured) return translate(copy.noKeyCheck);
-  if (!lastCheck) return translate(copy.notCheckedSinceCaffoldStarted);
-  return lastCheck.ok
-    ? translate(copy.answeredByLabel, {
-        label: PROVIDER_CHOICES[provider].label,
-      })
-    : (lastCheck.message ?? translate(copy.keyDidNotWork));
 }
 
 declare global {

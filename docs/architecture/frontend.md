@@ -1121,10 +1121,10 @@ builds after drawing and checks when pulled.
 Product-owned native controls use distinct closed action kinds rather than
 pretending to be buttons. Appearance declares non-current Theme radios and the
 three size ranges; Fonts declares its Interface and Code font selects; Files
-declares its non-current ordering radio; Voice Input declares its non-current
-provider radios, each provider's API key textbox, and its Keywords textbox;
-Approval Model declares its non-current model radios, each model's API key
-textbox, and its Extra rules textbox; Name & Icon declares its Name textbox and
+declares its non-current ordering radio; the Settings provider list declares
+the radios of the providers not chosen, and its key dialog the key textbox;
+Voice Input declares its Keywords textbox and Approval Model its Extra rules
+textbox; Name & Icon declares its Name textbox and
 its non-current icon radios; Claude declares its Config directory textbox;
 Keyboard declares its enabled On/Off switch;
 and the Compare Tree declares its comparison-base select, and in Git Compare
@@ -3561,10 +3561,10 @@ ranges; Fonts registers both font choices, the Reset of a changed one, each
 preset's Download, Cancel, or Delete, Upload fonts, and each uploaded font's
 Add file and Delete; Files registers the non-current order and direction
 choices and composes the preview tree's actions and scroll surface;
-Voice Input registers its non-current provider choices, its enabled API key
-fields, and its Keywords field and Save keywords; Approval Model registers its
-non-current model choices, its enabled API key fields, and its Extra rules
-field;
+Voice Input registers its Keywords field and Save keywords, and Approval Model
+its Extra rules field and Save extra rules; both, and Voice Chat, compose the
+provider list's choices and buttons, and the keyboard contexts of its open menu
+and key dialogs;
 Name & Icon registers its enabled Name field and Save and its non-current
 icons; Language Servers registers its language switches, its running servers'
 path fields, and Turn off buttons; Claude registers its enabled Config directory field, Save, and Use
@@ -3574,7 +3574,7 @@ These controls keep their native editing, choice, and persistence behavior
 after the Action Hint coordinator hands off focus or click ownership.
 
 `caffold-settings-detail-list` renders the label and value rows that Codex,
-Claude, Grok, Voice Input, and About report. It owns row identity, the
+Claude, Grok, and About report. It owns row identity, the
 placeholder or loading phrase a row shows before its value is known, a linked
 value and its Action Hint, and the width at which a label and its value stack.
 Each page publishes a row snapshot and owns its wording.
@@ -3589,9 +3589,28 @@ Hint, and request.
 
 Every text action on a Settings page is the shared filled button with an icon
 before its label, and every icon-only one the shared icon button; a page places
-its actions and never redraws them. Settings text is 0.8125rem, a step above the
+its actions and never redraws them. A provider's button, below, drops its label
+where its row is narrow. Settings text is 0.8125rem, a step above the
 12px Interface text, and follows the Interface size; the buttons keep the shared
 button's text size.
+
+`caffold-settings-provider-list` renders the providers that Voice Input, Voice
+Chat, and Approval Model offer, one row each: the radio that chooses it, where
+there is a choice, its name over its model and status, and one button. It draws
+every row because radios group only inside one shadow root. A list 34rem wide or
+less keeps each button's icon alone, with its name and tooltip.
+
+For a provider with an API key the list owns what a row says about the key, the
+menu of a saved one, and which of its two private dialogs is open: one asks for
+a key, the other whether to remove it. It draws a dialog only while that is
+open, so a typed key goes when it closes or the page is left. Any other button,
+such as Whisper's, is the page's to answer.
+
+Each page owns its settings and requests. It publishes the rows and the chosen
+provider, with what to say about a key before one is typed or removed, and sends
+what the save and remove events ask for. The save event carries no key; the page
+takes it from the list's `typedKey`. It then closes the key dialog, or publishes
+the reason for the dialog to show.
 
 `caffold-settings-refresh-button` renders the **Refresh** action that Codex,
 Claude, and Grok place beside their page description. It owns the action's icon
@@ -3700,17 +3719,18 @@ browser owns when and where that derived image is presented.
 Settings Voice Input owns a route-scoped request lifecycle over the server's
 voice settings: the selected provider, the model each provider uses, whether
 each API key is configured, the keyword list, and the Whisper model's download
-and memory state. Server responses are the only writers of those settings, and
-the page never receives a saved key. The provider radios show only the server's
+state. Server responses are the only writers of those settings, and the page
+never receives a saved key. The provider radios show only the server's
 selection: a change locks the controls while its request is in flight, and the
-new choice appears once the server accepts it. A key form clears its field only
-after the server accepts the key. The Keywords field sends its lines as typed
+new choice appears once the server accepts it. The key dialog closes only after
+the server accepts the change. The Keywords field sends its lines as typed
 and then shows the list the server kept; while a person is typing in it, a
 later settings response does not overwrite the draft. A server rejection keeps
 the settings current and shows its message. The lifecycle publishes a refused
-keyword list's message for the Keywords part and every other message for the
-page. A transport or server failure keeps the last settings visible but locks
-the controls until a later read succeeds.
+keyword list's message for the Keywords part, a failed key change's for the key
+dialog, and every other message for the page. A transport or server failure
+keeps the last settings visible but locks the controls until a later read
+succeeds, except that an open key dialog can send its change again.
 
 The lifecycle nodes and complete allowed edges are:
 

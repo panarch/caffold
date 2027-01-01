@@ -12,12 +12,11 @@
 //! answer to a request rather than a permission.
 
 use std::{
-    collections::HashMap,
     error::Error as _,
     fmt, fs, io,
     path::Path,
     str::FromStr,
-    sync::{Arc, PoisonError, RwLock},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -98,7 +97,7 @@ async fn store_decision_model_key(
     PathParam(provider): PathParam<DecisionModelProvider>,
     headers: HeaderMap,
     Json(request): Json<StoreKeyRequest>,
-) -> Result<Json<SettingsResponse>, ApiError> {
+) -> Result<Json<StoredKeyResponse>, ApiError> {
     require_same_origin(&headers)?;
     service.store_key(provider, &request.key).await.map(Json)
 }
@@ -535,8 +534,7 @@ impl fmt::Display for NoJudgement {
     }
 }
 
-/// The settings surface: the choice, the keys, the rules, and what the last
-/// check of each key said.
+/// The settings surface: the choice, the keys, and the rules.
 #[derive(Clone)]
 struct DecisionModelService {
     inner: Arc<DecisionModel>,
@@ -548,10 +546,6 @@ struct DecisionModel {
     settings: DecisionModelSettingsStore,
     keys: ApiKeyStore,
     criteria: CriteriaStore,
-    /// What happened the last time each saved key was tried, for this
-    /// process. It is not persisted: a check from a previous run says nothing
-    /// about whether the provider is reachable now.
-    last_checks: RwLock<HashMap<DecisionModelProvider, KeyCheck>>,
 }
 
 /// Where each provider is reached.
@@ -580,7 +574,6 @@ impl DecisionModel {
             settings: DecisionModelSettingsStore::open(directory.clone()),
             keys: ApiKeyStore::open(directory.clone()),
             criteria: CriteriaStore::open(directory),
-            last_checks: RwLock::new(HashMap::new()),
         })
     }
 
@@ -637,13 +630,6 @@ impl DecisionModelService {
                 .keys
                 .is_configured(provider)
                 .map_err(ApiError::keys)?,
-            last_check: self
-                .inner
-                .last_checks
-                .read()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&provider)
-                .cloned(),
         })
     }
 
@@ -670,65 +656,37 @@ impl DecisionModelService {
         &self,
         provider: DecisionModelProvider,
         key: &str,
-    ) -> Result<SettingsResponse, ApiError> {
+    ) -> Result<StoredKeyResponse, ApiError> {
         self.inner
             .keys
             .store(provider, key)
             .map_err(ApiError::keys)?;
-        let check = self.check_key(provider).await;
-        self.inner
-            .last_checks
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(provider, check);
-        self.settings()
+        let key_problem = self.key_problem(provider).await;
+        Ok(StoredKeyResponse {
+            settings: self.settings()?,
+            key_problem,
+        })
     }
 
     fn remove_key(&self, provider: DecisionModelProvider) -> Result<SettingsResponse, ApiError> {
         self.inner.keys.remove(provider).map_err(ApiError::keys)?;
-        self.inner
-            .last_checks
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&provider);
         self.settings()
     }
 
-    /// Asks the provider one trivial question so a saved key is known to work.
+    /// Asks the provider one trivial question with the key just saved, and
+    /// returns why it brought no answer.
     ///
     /// Without it a mistyped key looks exactly like rules that allow nothing:
     /// every request reaches the person and nothing says why.
-    async fn check_key(&self, provider: DecisionModelProvider) -> KeyCheck {
+    async fn key_problem(&self, provider: DecisionModelProvider) -> Option<String> {
         let Ok(Some(key)) = self.inner.keys.key(provider) else {
-            return KeyCheck::failed("Caffold could not read the saved key.");
+            return Some("Caffold could not read the saved key.".to_string());
         };
-        match self
-            .inner
+        self.inner
             .read(provider, &key, &json!({ "check": "ok" }), REACHABLE)
             .await
-        {
-            Ok(_) => KeyCheck {
-                ok: true,
-                message: None,
-            },
-            Err(no_judgement) => KeyCheck::failed(no_judgement.failure().message(provider)),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeyCheck {
-    ok: bool,
-    message: Option<String>,
-}
-
-impl KeyCheck {
-    fn failed(message: impl Into<String>) -> Self {
-        Self {
-            ok: false,
-            message: Some(message.into()),
-        }
+            .err()
+            .map(|no_judgement| no_judgement.failure().message(provider))
     }
 }
 
@@ -745,7 +703,16 @@ struct SettingsResponse {
 #[serde(rename_all = "camelCase")]
 struct ProviderSettings {
     key_configured: bool,
-    last_check: Option<KeyCheck>,
+}
+
+/// What saving a key answers. The problem is said once, to the person who
+/// saved it: it says nothing about whether the provider is reachable later.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredKeyResponse {
+    #[serde(flatten)]
+    settings: SettingsResponse,
+    key_problem: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1135,7 +1102,6 @@ mod tests {
         assert_eq!(body["criteria"], "");
         for provider in ["jev", "openai"] {
             assert_eq!(body[provider]["keyConfigured"], false);
-            assert_eq!(body[provider]["lastCheck"], Value::Null);
             assert!(body[provider].get("model").is_none(), "no model is shown");
         }
 
@@ -1150,10 +1116,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["jev"]["keyConfigured"], true);
-        assert_eq!(
-            body["jev"]["lastCheck"],
-            json!({ "ok": true, "message": null })
-        );
+        assert_eq!(body["keyProblem"], Value::Null);
         assert_eq!(body["openai"]["keyConfigured"], false);
         assert!(!body.to_string().contains("ts-secret-value"));
 
@@ -1168,7 +1131,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["openai"]["keyConfigured"], true);
-        assert_eq!(body["openai"]["lastCheck"]["ok"], true);
+        assert_eq!(body["keyProblem"], Value::Null);
         assert!(!body.to_string().contains("sk-secret-value"));
 
         let paths = asked
@@ -1202,13 +1165,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["jev"]["keyConfigured"], false);
-        assert_eq!(
-            body["jev"]["lastCheck"],
-            Value::Null,
-            "an old check says nothing now"
-        );
         assert_eq!(body["openai"]["keyConfigured"], true, "the other key stays");
-        assert_eq!(body["openai"]["lastCheck"]["ok"], true);
         assert_eq!(body["criteria"], "Allow reads.", "the rules are untouched");
     }
 
@@ -1266,8 +1223,7 @@ mod tests {
 
             assert_eq!(status, StatusCode::OK);
             assert_eq!(body[provider]["keyConfigured"], true);
-            assert_eq!(body[provider]["lastCheck"]["ok"], false);
-            assert_eq!(body[provider]["lastCheck"]["message"], message);
+            assert_eq!(body["keyProblem"], message);
             assert!(!body.to_string().contains("secret-value"));
         }
     }

@@ -4,26 +4,33 @@ import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { requestJson } from "#app/api/request.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { displayFailure, message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import {
   type Config,
   label,
-  type Service,
   settings,
   showVoiceEntry,
 } from "../../voice-chat/model.js";
+import "../components/provider-list.js";
+import type {
+  CaffoldSettingsProviderList,
+  SettingsKeyRemoveDetail,
+  SettingsKeySaveDetail,
+  SettingsProviderRow,
+} from "../components/provider-list.js";
 import { copy } from "./page.locale.js";
 
 import iconStyle from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import switchStyle from "#app/component-styles/switch.css.js";
-import "../components/detail-list.js";
 import styles from "./page.css.js";
 
 @customElement("caffold-settings-voice-chat-page")
@@ -38,9 +45,12 @@ export class VoiceChatSettings extends CaffoldElement {
   @state() private accessor config: Config | null = null;
   @state() private accessor error = false;
   @state() private accessor busy = false;
+  // Why the last key change failed, until its dialog closes.
+  @state() private accessor keyFailure: Pick<Error, "message"> | null = null;
 
   private readonly hints = new ActionHints(this);
   private readonly port = new ScrollSurfaces(this);
+  private readonly providers = new DrawnRef<CaffoldSettingsProviderList>(this);
   private revision = 0;
 
   activate() {
@@ -51,8 +61,11 @@ export class VoiceChatSettings extends CaffoldElement {
     this.revision++;
     this.config = null;
     this.busy = false;
+    this.keyFailure = null;
+    this.providers.value?.closeKeyDialog({ focusOpener: false });
   }
 
+  // Resolves `false` once a later read, or leaving the page, has taken over.
   private async load(update?: unknown) {
     const revision = ++this.revision;
     this.busy = true;
@@ -68,7 +81,7 @@ export class VoiceChatSettings extends CaffoldElement {
       }
 
       const config = await settings();
-      if (revision !== this.revision) return;
+      if (revision !== this.revision) return false;
       this.config = config;
       showVoiceEntry(config.visible);
     } catch {
@@ -76,10 +89,19 @@ export class VoiceChatSettings extends CaffoldElement {
     } finally {
       if (revision === this.revision) this.busy = false;
     }
+    return revision === this.revision;
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
-    return this.hints.scope({ scopeId: "settings:voice-chat", ...pull });
+    const scope = { scopeId: "settings:voice-chat", ...pull };
+    return mergeActionHintScopes(
+      this.hints.scope(scope),
+      this.providers.value?.actionHintScope(scope),
+    );
+  }
+
+  keyboardNavigationContexts() {
+    return this.providers.value?.keyboardNavigationContexts() ?? [];
   }
 
   scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
@@ -88,15 +110,6 @@ export class VoiceChatSettings extends CaffoldElement {
       scopeId: "settings:voice-chat",
       ...pull,
     });
-  }
-
-  private async saveKey(event: SubmitEvent, provider: string) {
-    event.preventDefault();
-    const form = event.currentTarget as HTMLFormElement;
-    const key = new FormData(form).get("key");
-
-    await this.load({ save: { provider, key } });
-    if (!this.error) form.reset();
   }
 
   override render() {
@@ -122,7 +135,16 @@ export class VoiceChatSettings extends CaffoldElement {
             />
           </label>
           ${this.error ? this.loadError() : nothing}
-          ${this.config?.providers.map((service) => this.keyProvider(service))}
+          <caffold-settings-provider-list
+            ${drawn(this.providers)}
+            .rows=${this.providerRows()}
+            .locked=${this.busy}
+            .busy=${this.busy}
+            .keyFailure=${this.keyFailure?.message ?? ""}
+            @caffold:settings-key-save=${this.saveKey}
+            @caffold:settings-key-remove=${this.removeKey}
+            @caffold:settings-key-close=${this.dismissKeyFailure}
+          ></caffold-settings-provider-list>
         </div>
       </div>
     `;
@@ -146,89 +168,60 @@ export class VoiceChatSettings extends CaffoldElement {
     `;
   }
 
-  private keyProvider({ provider, models, configured }: Service) {
-    const name = label(provider);
-    const key = message(configured ? copy.replaceAPIKey : copy.aPIKey);
-    const rows = [
-      {
-        key: "model",
-        label: message(copy.model),
-        value: models.join(", "),
-        kind: "code",
-      },
-      {
-        key: "api-key",
-        label: message(copy.aPIKey),
-        value: message(configured ? copy.saved : copy.notSaved),
-      },
-    ];
+  private providerRows(): SettingsProviderRow[] {
+    const services = this.config?.providers ?? [];
+    return services.map(({ provider, models, configured }) => ({
+      id: provider,
+      name: label(provider),
+      detail: models.join(", "),
+      key: { saved: configured, notes: keyNotes(provider) },
+    }));
+  }
 
-    if (provider === "openai") {
-      rows.push({
-        key: "permissions",
-        label: message(copy.permissions),
-        value: message(copy.openaiAccess),
-      });
+  private saveKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeySaveDetail>) {
+    const key = this.providers.value?.typedKey ?? "";
+    void this.changeKey({ save: { provider, key } });
+  }
+
+  private removeKey({
+    detail: { provider },
+  }: CustomEvent<SettingsKeyRemoveDetail>) {
+    void this.changeKey({ remove: provider });
+  }
+
+  private async changeKey(update: unknown) {
+    const revision = ++this.revision;
+    this.busy = true;
+    this.keyFailure = null;
+
+    try {
+      await requestJson(
+        "/api/voice-chat/settings",
+        {},
+        { method: "PUT", body: update },
+      );
+    } catch (error) {
+      if (revision !== this.revision) return;
+      this.keyFailure = displayFailure(error, copy.keyCouldNotBeChanged);
+      this.busy = false;
+      return;
     }
 
-    return html`
-      <section class="settings-voice-provider">
-        <h2>${name}</h2>
-        <caffold-settings-detail-list .rows=${rows}></caffold-settings-detail-list>
-        <form
-          class="settings-voice-key"
-          @submit=${(event: SubmitEvent) => this.saveKey(event, provider)}
-        >
-          <label for=${provider}>${key}</label>
-          <div class="settings-voice-key-row">
-            <input
-              ${this.hints.textbox({
-                id: `key:${provider}`,
-                label: `${name} ${key}`,
-                action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
-              })}
-              id=${provider}
-              name="key"
-              type="password"
-              required
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              placeholder=${configured ? message(copy.enterNewKeyReplaceSavedOne) : ""}
-              ?disabled=${this.busy}
-            />
-            <button
-              ${this.hints.button({
-                id: `save:${provider}`,
-                label: `${name} ${message(copy.save)}`,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              class="settings-button"
-              type="submit"
-              ?disabled=${this.busy}
-            >
-              ${inlineIcon("Save", "", "settings-button-icon")}${message(copy.saveKey)}
-            </button>
-            <button
-              ${this.hints.button({
-                id: `remove:${provider}`,
-                label: `${name} ${message(copy.delete)}`,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              class="settings-button"
-              ?hidden=${!configured}
-              type="button"
-              data-emphasis="danger"
-              ?disabled=${this.busy}
-              @click=${() => this.load({ remove: provider })}
-            >
-              ${inlineIcon("Trash2", "", "settings-button-icon")}${message(copy.delete)}
-            </button>
-          </div>
-        </form>
-      </section>
-    `;
+    if (revision !== this.revision) return;
+    if (await this.load()) this.providers.value?.closeKeyDialog();
   }
+
+  private dismissKeyFailure() {
+    this.keyFailure = null;
+  }
+}
+
+function keyNotes(provider: string) {
+  const notes = [message(copy.keyIsUsedOnlyForVoiceChat)];
+  if (provider === "openai") notes.push(message(copy.openaiAccess));
+  return notes;
 }
 
 declare global {

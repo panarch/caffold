@@ -324,6 +324,8 @@ test("registered product dialogs retain one context-local keyboard presentation"
     "pages/(task-workspace)/codex-status/components/runtime-restart-dialog.ts",
     "pages/(task-workspace)/codex-status/components/runtime-update-dialog.ts",
     "pages/(task-workspace)/codex-status/components/reset-credit-dialog.ts",
+    "pages/(task-workspace)/settings/components/provider-list/components/key-dialog.ts",
+    "pages/(task-workspace)/settings/components/provider-list/components/key-removal-dialog.ts",
     "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.ts",
     "pages/(task-workspace)/tasks/components/archived-delete-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.ts",

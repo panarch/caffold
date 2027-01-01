@@ -3271,8 +3271,9 @@ test("reflows Settings from the detail pane width at maximum Interface scale", {
   const voice = page.locator("caffold-settings-voice-page");
   await expect(voice.getByRole("radio", { name: /^Whisper/ })).toBeVisible();
   const voiceMetrics = await voice.evaluate((element) => {
-    const option = element.shadowRoot.querySelector(".settings-voice-options label");
-    const copy = element.shadowRoot.querySelector(".settings-voice-option-copy");
+    const { shadowRoot: rows } = element.shadowRoot.querySelector("caffold-settings-provider-list");
+    const option = rows.querySelector(".row");
+    const copy = rows.querySelector(".copy");
     return {
       overflowX: element.scrollWidth > element.clientWidth,
       optionOverflowX: option.scrollWidth > option.clientWidth,
