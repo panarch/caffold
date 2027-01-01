@@ -1786,8 +1786,8 @@ Each entry has `previewId`, `title`, `description`, an absolute `directoryPath`
 and a root-relative `url` of the form `/previews/<previewId>/`. The agent
 writes `index.html` and relative assets in the directory and shares the URL
 in a descriptive Markdown link. It can append a page such as
-`views/week.html?day=1#morning`. The [preview server](security-and-approvals.md#static-previews)
-address is resolved when the browser opens the link. An existing entry
+`views/week.html?day=1#morning`. The [conversation renderer](frontend.md#conversation)
+resolves the address for the browser displaying the message. An existing entry
 needs no further tool call when only the files change.
 
 The shared previews directory is an extra runtime workspace root for Codex

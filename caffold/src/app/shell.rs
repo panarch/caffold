@@ -93,7 +93,6 @@ fn navigation(settings: Arc<ServerSettingsStore>) -> Router {
         .route("/", get(index))
         .route("/notes", get(index))
         .route("/notes/{*path}", get(index))
-        .route("/previews/{*path}", get(preview))
         .route("/settings", get(index))
         .route("/settings/{*path}", get(index))
         .route("/bots", get(index))
@@ -185,21 +184,6 @@ async fn index(State(settings): State<Arc<ServerSettingsStore>>) -> Response {
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
-}
-
-async fn preview(State(settings): State<Arc<ServerSettingsStore>>) -> impl IntoResponse {
-    let settings = settings.get();
-    let body = include_str!("../../../frontend/preview.html")
-        .replace("{{CAFFOLD_DISPLAY_LOCALE}}", shell_language(&settings))
-        .replace("{{CAFFOLD_DISPLAY_DIRECTION}}", shell_direction(&settings))
-        .replace(
-            "{{PREVIEW_COPY}}",
-            include_str!(concat!(env!("OUT_DIR"), "/frontend/preview.locale.js"))
-                .split("//# sourceMappingURL")
-                .next()
-                .unwrap(),
-        );
-    ([(header::REFERRER_POLICY, "no-referrer")], Html(body))
 }
 
 fn render_index(settings: &ServerSettings) -> String {

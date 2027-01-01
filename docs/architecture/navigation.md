@@ -13,11 +13,6 @@ applies application bootstrap data, and presents build updates. It does not
 select a Task child, derive repository context for Git or GitHub, or implement
 domain-local Back behavior.
 
-A [web preview link](security-and-approvals.md#static-previews) opens a
-separate document outside the workspace. The browser replaces that document
-with the preview or shows the reason it could not open it. Reloading the
-error page reads the catalog again.
-
 Readiness does not change the top-level route, and no readiness state causes
 a transient or automatic route switch. A blocking Task-store readiness state
 replaces the ordinary Tasks content with persistent retry guidance; a blocking

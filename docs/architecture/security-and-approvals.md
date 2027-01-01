@@ -698,10 +698,10 @@ previews on one listener share a browser origin and can affect each other's
 storage. A preview ID selects files. Each request requires the same valid
 device cookie as the main application on that hostname.
 
-The browser opens a [conversation link](agent-runtimes.md#preview-tools)
-through the usual device registration check. It reads `GET /api/previews`
-and uses the matching entry's URL, preserving the page, query and fragment.
-The list uses the request host to offer a local URL for `127.0.0.1` or
+The registered browser gets preview addresses from `GET /api/previews`.
+The [link in the message](agent-runtimes.md#preview-tools) identifies the
+preview and page without providing an origin. The catalog uses the
+request host to offer a local URL for `127.0.0.1` or
 `localhost`, or the confirmed Serve URL for the matching tailnet hostname.
 An arbitrary HTTPS proxy address supplies no preview mapping. Only the
 preview listener serves files.

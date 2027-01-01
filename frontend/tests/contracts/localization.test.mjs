@@ -49,12 +49,11 @@ test("each locale module is imported only by the adjacent owner with the same na
       owned.add(new URL(specifier.replace(/\.js$/, ".ts"), url).href);
     }
   }
-  // Standalone documents can show errors even when app assets cannot load.
-  for (const name of ["entry", "preview"]) {
-    const html = readFileSync(new URL(name + ".html", root), "utf8");
-    assert.ok(html.includes(`{{${name.toUpperCase()}_COPY}}`));
-    owned.add(new URL(name + ".locale.ts", root).href);
-  }
+  // The public document embeds its adjacent translation module so the
+  // browser needs no app assets to ask for a pairing key.
+  const entry = readFileSync(new URL("entry.html", root), "utf8");
+  assert.ok(entry.includes("{{ENTRY_COPY}}"));
+  owned.add(new URL("entry.locale.ts", root).href);
   assert.ok(owned.size > 0);
   assert.deepEqual(owned, localesOnDisk);
 });

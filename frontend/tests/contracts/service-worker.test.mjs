@@ -101,8 +101,6 @@ function runtimeFrontendFiles(root) {
     if (
       relative === "service-worker.ts" ||
       relative === "entry.locale.ts" || // inlined by the entry document
-      relative === "preview.locale.ts" || // inlined by the preview document
-      relative === "preview.html" || // requires a current device session
       relative === "assets/fonts/D2Coding-OFL.txt" ||
       /\.(?:test|d)\.[jt]s$/.test(relative) ||
       !/[.](?:css|html|js|png|svg|ts|webmanifest|woff2)$/.test(relative)

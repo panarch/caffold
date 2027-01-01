@@ -2,6 +2,7 @@ import { copyFile, mkdir, rm, symlink, truncate, writeFile } from "node:fs/promi
 import { expect, test } from "@playwright/test";
 import { repositoryPath } from "../../repository-paths.mjs";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { taskDetailFixture } from "../support/task-api-fixture.js";
@@ -36,7 +37,7 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
-test("a Task web preview link keeps the requested path, query and fragment", { tag: "@server-steady" }, async ({ page, context }) => {
+test("a Task web preview opens the requested page directly and leaves the conversation in place", { tag: ["@all-viewports", "@webkit"] }, async ({ page, context, hasTouch }) => {
   const previewId = "7d3ec596-5133-4540-bb4b-6ca281834ccb";
   const path = "views/a%20b.html?day=1&day=2&q=x%2By+z#morning";
   const href = `/previews/${previewId}/${path}`;
@@ -58,14 +59,18 @@ test("a Task web preview link keeps the requested path, query and fragment", { t
   await page.goto(`/tasks/${fixture.taskId}`);
 
   const link = page.locator(".task-assistant-message").getByRole("link", { name: "Week" });
-  await expect(link).toHaveAttribute("href", href);
-  const opened = context.waitForEvent("page");
-  await link.click();
+  await expect(link).toHaveAttribute("href", url + path);
+  const opened = page.waitForEvent("popup");
+  if (hasTouch) await link.tap();
+  else await link.click();
   const destination = await opened;
   await expect(destination).toHaveURL(url + path);
   await expect(destination.locator("#morning")).toBeVisible();
   expect(await destination.evaluate(() => document.referrer)).toBe("");
+  expect(await destination.evaluate(() => window.opener)).toBeNull();
+  await destination.close();
   await expect(page).toHaveURL(`/tasks/${fixture.taskId}`);
+  await expect(link).toBeVisible();
 });
 
 test("fits local Markdown images between the headings and keeps ordinary file links", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
@@ -2054,6 +2059,96 @@ async function openTaskForStreaming(page, taskId) {
     .filter({ hasText: "Growing answer" });
   return message.locator("caffold-markdown");
 }
+
+test("keeps resolved web preview links as a streamed paragraph grows", { tag: "@server-changes" }, async ({ page }) => {
+  const taskId = "thread_growing_web_preview";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
+  const row = { previewId: "draft", title: "Draft", description: "", url: "http://localhost:5241/draft/" };
+  const groups = [{ kind: "task", id: taskId, name: "Planner", items: [row] }];
+  let reads = 0;
+  await page.route("**/api/previews", (route) => {
+    reads++;
+    return route.fulfill({ json: { groups } });
+  });
+
+  const start = "Growing answer [Draft](/previews/draft/) and [Detail](/previews/draft/day.html)";
+  await write(start);
+  const link = markdown.getByRole("link", { name: "Draft" });
+  await expect(link).toHaveAttribute("href", row.url);
+  const original = await link.elementHandle();
+  await write(start + " are ready.");
+  await expect(markdown).toContainText("are ready.");
+  await expect(markdown.getByRole("link", { name: "Detail" })).toHaveAttribute("href", row.url + "day.html");
+  expect(await link.evaluate((current, first) => current === first, original)).toBe(true);
+  expect(reads).toBe(1);
+});
+
+test("missing and unavailable web previews explain the problem beside each label", { tag: "@server-changes" }, async ({ page }) => {
+  const taskId = "thread_unavailable_web_preview";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
+  const row = { previewId: "week", title: "Week", description: "", url: null };
+  const groups = [{ kind: "task", id: taskId, name: "Planner", items: [row] }];
+  await page.route("**/api/previews", (route) => route.fulfill({ json: { groups } }));
+  await write("Growing answer [Deleted](/previews/gone/) and [Week](/previews/week/)");
+
+  await expect(markdown).toContainText("Deleted (Web preview not found. Check the link.)");
+  await expect(markdown).toContainText("Week (Link unavailable. Check the server and remote access.)");
+  await expect(markdown.getByRole("link")).toHaveCount(0);
+  await setPageDisplayLocale(page, "ko");
+  await expect(markdown).toContainText("웹 프리뷰를 찾을 수 없습니다.");
+  await expect(markdown).toContainText("링크를 사용할 수 없습니다.");
+});
+
+test("a failed web preview request leaves the answer readable", { tag: "@server-steady" }, async ({ page }) => {
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "[Week](/previews/week/) and [Notes](/notes)",
+  });
+  await fixture.seedCompletedTask();
+  await page.route("**/api/previews", (route) => route.fulfill({ status: 503 }));
+  await page.goto(`/tasks/${fixture.taskId}`);
+  const markdown = page.locator(".task-assistant-message caffold-markdown").first();
+  await expect(markdown).toContainText("Week (Could not load web previews.)");
+  await expect(markdown.getByRole("link", { name: "Notes" })).toHaveAttribute("href", "/notes");
+});
+
+test("a hidden conversation releases its web preview read and resolves the link again on return", { tag: "@server-changes" }, async ({ page }) => {
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "[Week](/previews/week/)",
+  });
+  await fixture.seedCompletedTask();
+  fixture.events = fixture.events.filter((event) => event.id !== "event_11_duplicate");
+  const held = Promise.withResolvers();
+  const started = page.waitForRequest("**/api/previews");
+  const stopped = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/previews"));
+  await page.route("**/api/previews", async (route) => {
+    await held.promise;
+    await route.abort().catch(() => {});
+  }, { times: 1 });
+  try {
+    await page.goto(`/tasks/${fixture.taskId}`);
+    await started;
+    const label = page.locator(".task-assistant-message a", { hasText: "Week" });
+    await expect(label).toBeVisible();
+    await expect(label).not.toHaveAttribute("href");
+
+    const tasksPage = page.locator("caffold-tasks-page");
+    await tasksPage.evaluate((tasks) => tasks.prepareRoute({ kind: "tasks", new: true }));
+    await stopped;
+    held.resolve();
+
+    const row = { previewId: "week", title: "Week", description: "", url: "http://localhost:5241/week/" };
+    const groups = [{ kind: "task", id: fixture.taskId, name: "Planner", items: [row] }];
+    await page.route("**/api/previews", (route) => route.fulfill({ json: { groups } }));
+    await tasksPage.evaluate((tasks, taskId) => {
+      tasks.prepareRoute({ kind: "tasks", taskId }, { preserveLoadedTask: true });
+    }, fixture.taskId);
+    await expect(label).toHaveAttribute("href", row.url);
+  } finally {
+    held.resolve();
+  }
+});
 
 test("keeps the same picture and request as a streamed paragraph grows", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
   const taskId = "thread_growing_markdown_image";

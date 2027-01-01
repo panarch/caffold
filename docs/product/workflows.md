@@ -430,10 +430,11 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-Open the same conversation link locally or through Tailscale Serve. Caffold
-uses the address from that browser's [Web previews](ui-surfaces.md#web-previews)
-list and keeps the requested page, query and position within the page.
-If the address or page is unavailable, the browser shows the reason.
+Open the same conversation link locally or through Tailscale Serve. Like
+a title in [Web Previews](ui-surfaces.md#web-previews), the link requests a
+separate window so the conversation stays open. It keeps the requested page,
+query and position within the page. If Caffold cannot find the preview or
+get its address, the message explains why beside the link text.
 For an older link with a fixed hostname, open the preview from the list.
 A custom HTTPS address for the app does not automatically provide a web
 preview URL.

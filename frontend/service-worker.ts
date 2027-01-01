@@ -1139,7 +1139,6 @@ worker.addEventListener("fetch", (event) => {
     url.pathname === "/" ||
     url.pathname === "/notes" ||
     url.pathname.startsWith("/notes/") ||
-    url.pathname.startsWith("/previews/") ||
     url.pathname === "/settings" ||
     url.pathname.startsWith("/settings/") ||
     url.pathname === "/bots" ||

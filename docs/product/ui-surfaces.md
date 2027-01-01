@@ -260,7 +260,8 @@ confirmation and includes the entry's files. The list opens web previews on the
 hostname where this browser registered, using the local web preview port or the
 confirmed private Tailnet port. Unavailable links cannot be opened or copied.
 Addresses copied from the list keep their original host and port.
-[Conversation links](workflows.md#review-a-web-preview) resolve when opened.
+[Conversation links](workflows.md#review-a-web-preview) use the address
+for the browser displaying the message.
 
 ## Task Navigator
 

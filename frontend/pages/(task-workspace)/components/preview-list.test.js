@@ -6,7 +6,7 @@ import {
 } from "../../../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
-await import("./preview-list.js");
+const { openPreview } = await import("./preview-list.js");
 const prototype = registry.element("caffold-preview-list").prototype;
 before(() => {
   globalThis.window = {
@@ -38,7 +38,6 @@ function list() {
 }
 
 test("modified and non-primary clicks keep the browser's link behavior", (t) => {
-  const owner = list();
   const open = t.mock.method(window, "open");
   const preventDefault = t.mock.fn();
 
@@ -51,19 +50,18 @@ test("modified and non-primary clicks keep the browser's link behavior", (t) => 
     { altKey: true },
     { shiftKey: true },
   ]) {
-    owner.openPreview({ button: 0, preventDefault, ...input });
+    openPreview({ button: 0, preventDefault, ...input });
   }
   assert.equal(preventDefault.mock.callCount(), 0);
   assert.equal(open.mock.callCount(), 0);
 });
 
 test("a preview requests one window even when noreferrer returns no handle", (t) => {
-  const owner = list();
   const open = t.mock.method(window, "open");
   const preventDefault = t.mock.fn();
   const href = "https://studio.example.ts.net:8459/calendar/";
 
-  owner.openPreview({ button: 0, currentTarget: { href }, preventDefault });
+  openPreview({ button: 0, currentTarget: { href }, preventDefault });
 
   assert.equal(preventDefault.mock.callCount(), 1);
   assert.equal(open.mock.callCount(), 1);

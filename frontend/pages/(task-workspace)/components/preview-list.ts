@@ -28,11 +28,29 @@ export interface PreviewRemoval {
   warning: "deleteError" | "cleanupError" | null;
 }
 
+export function openPreview(event: MouseEvent) {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+
+  const link = event.currentTarget as HTMLAnchorElement;
+  event.preventDefault();
+  window.open(link.href, "_blank", "popup,noreferrer");
+}
+
 export function previewListMessage(
   key:
     | "empty"
     | "loading"
     | "readError"
+    | "unavailable"
     | NonNullable<PreviewRemoval["warning"]>,
 ) {
   return message(copy[key]);
@@ -145,7 +163,7 @@ export class CaffoldPreviewList extends CaffoldElement {
           href=${row.url}
           target="_blank"
           rel="noreferrer"
-          @click=${this.openPreview}
+          @click=${openPreview}
           ${this.hints.link({
             id: `open:${row.previewId}`,
             label: row.title,
@@ -161,23 +179,6 @@ export class CaffoldPreviewList extends CaffoldElement {
         ></caffold-copy-value>
       </div>
     `;
-  }
-
-  private openPreview(event: MouseEvent) {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.shiftKey
-    ) {
-      return;
-    }
-
-    const link = event.currentTarget as HTMLAnchorElement;
-    event.preventDefault();
-    window.open(link.href, "_blank", "popup,noreferrer");
   }
 
   // Idle → confirm → deleting → idle. Cancel leaves confirmation, and
