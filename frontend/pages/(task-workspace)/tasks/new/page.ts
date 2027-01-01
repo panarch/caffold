@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
-import { message } from "#app/localization.js";
+import { message, messageParts } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -24,13 +24,9 @@ export interface TaskNewRouteIntentDetail {
   route: ParsedRoute;
 }
 
-const GUIDE_INTRO = copy.startWithSetupOnlyRequestWhenYouWantTask;
-const PREPARE_REQUEST = copy.moveTaskIntoOwnWorktree;
-const MOVE_CHANGES_NOTE = copy.needCurrentChangesTooSayMoveTaskAndMy;
-
 /**
  * The New Task screen: where the Task works and what it is asked first, with
- * a guide to starting it in its own worktree.
+ * example requests below.
  *
  * The Tasks screen hands it the directory, the server's paths, and whether
  * Tasks can be made now, and starts the Task its form asks for. A directory
@@ -153,25 +149,17 @@ export class CaffoldTaskNew extends CaffoldElement {
           ${drawn(this.create)}
           @caffold:task-create-intent=${this.chooseCwd}
         ></caffold-task-create>
-        <section
-          class="task-new-worktree-guide"
-          aria-labelledby="task-new-worktree-guide-title"
-        >
-          <h2 id="task-new-worktree-guide-title"
-            >${message(copy.workInIsolatedWorktree)}</h2>
-          <p>${message(GUIDE_INTRO)}</p>
-          <ol>
-            <li>
-              <span class="task-new-worktree-label">${message(copy.prepareWorkspace)}</span>
-              <code>${message(PREPARE_REQUEST)}</code>
-            </li>
-            <li>
-              <span class="task-new-worktree-label"
-                >${message(copy.continueInWorktree)}</span>
-              <code>${message(copy.exampleReviewRequest)}</code>
-            </li>
-          </ol>
-          <p class="task-new-worktree-note">${message(MOVE_CHANGES_NOTE)}</p>
+        <section class="task-examples">
+          <h3>${message(copy.examples)}</h3>
+          <p>${messageParts(copy.fixInWorktree, {
+            worktree: html`<strong>${message(copy.separateWorktree)}</strong>`,
+          })}</p>
+          <p>${messageParts(copy.followPlan, {
+            plan: html`<strong>${message(copy.plan)}</strong>`,
+          })}</p>
+          <p>${messageParts(copy.compareInPreview, {
+            preview: html`<strong>${message(copy.preview)}</strong>`,
+          })}</p>
         </section>
       </section>
     `;

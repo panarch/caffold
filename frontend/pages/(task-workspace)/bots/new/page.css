@@ -437,7 +437,8 @@ section.chooser > span {
     width: 100%;
   }
 
-  .chooser {
+  .chooser,
+  .bot-examples {
     width: calc(100% - 2 * var(--task-workspace-edge-line));
   }
 
