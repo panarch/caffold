@@ -141,16 +141,18 @@ export class CaffoldBotAutomation extends CaffoldElement {
   }
 
   private calendarContexts() {
+    const dialog = this.calendarDialog.value;
     const calendar = this.calendar.value;
-    if (calendar?.dayDialog)
-      return calendar.keyboardNavigationContexts(this.calendarDialog.value);
+    const opened = calendar?.keyboardNavigationContexts(dialog);
+    if (calendar?.dayDialog) return opened ?? [];
 
-    return (
-      this.calendarDialog.value?.keyboardNavigationContexts({
+    return mergeKeyboardNavigationContexts(
+      dialog?.keyboardNavigationContexts({
         actionHints: (pull) => calendar?.actionHintScope(pull),
         scroll: (pull) =>
           calendar?.scrollSurfaceScope(pull) ?? emptyScrollSurfaceScope(),
-      }) ?? []
+      }),
+      opened,
     );
   }
 

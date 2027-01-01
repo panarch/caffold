@@ -2958,6 +2958,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.locale.js"
             ))))
         }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/month-picker.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/bots/calendar/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/bots/calendar/page.js"
@@ -6890,6 +6908,9 @@ mod tests {
             "components/(schedule)/schedule-calendar/components/day.js",
             "components/(schedule)/schedule-calendar/components/day.css.js",
             "components/(schedule)/schedule-calendar/components/day.locale.js",
+            "components/(schedule)/schedule-calendar/components/month-picker.js",
+            "components/(schedule)/schedule-calendar/components/month-picker.css.js",
+            "components/(schedule)/schedule-calendar/components/month-picker.locale.js",
             "calendar/page.js",
             "calendar/page.css.js",
             "calendar/page.locale.js",
