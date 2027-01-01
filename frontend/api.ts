@@ -274,6 +274,7 @@ export {
 } from "./api/server.js";
 export {
   type AgentCommand,
+  type ApprovalReview,
   type ApprovalTool,
   type ConversationFileLink,
   discardTaskUploads,

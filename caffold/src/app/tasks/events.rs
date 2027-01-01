@@ -1026,6 +1026,8 @@ pub(in crate::app::tasks) fn approval_requested_event(
 ///
 /// `reviewed` is present only when Caffold's reviewer answered instead of a
 /// person, which is the one thing a reader cannot tell from the outcome alone.
+/// `targetItemId` names the item the request concerned. Using `itemId` here
+/// would also move the answer beside that item on a turn's first history read.
 pub(in crate::app::tasks) fn approval_resolved_event(
     task_id: &str,
     request: &ApprovalRequest,
@@ -1033,11 +1035,7 @@ pub(in crate::app::tasks) fn approval_resolved_event(
     reviewed: Option<&Judgement>,
 ) -> TaskEventRecord {
     let summary = match (outcome, reviewed) {
-        // The conversation shows this one line for how a request ended, so it
-        // is where a request Caffold answered has to say so. A judgement rides
-        // here only when it allowed the request, and the line carries how much
-        // reason the model found to ask, because a request that leaves no card
-        // leaves no other way to see how close it came to being one.
+        // A decision without a visible target still has to stand on its own.
         (ApprovalOutcome::Decided(_), Some(judgement)) => format!(
             "Approved by {} \u{b7} {:.0}% concern",
             judgement.provider.name(),
@@ -1057,6 +1055,7 @@ pub(in crate::app::tasks) fn approval_resolved_event(
             "taskId": task_id,
             "turnId": request.turn_id,
             "approvalId": request.id,
+            "targetItemId": request.item_id,
             "outcome": outcome.as_str(),
             "reviewed": reviewed.map(|judgement| json!({
                 "provider": judgement.provider.name(),

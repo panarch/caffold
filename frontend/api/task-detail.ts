@@ -216,6 +216,7 @@ export interface TaskEventPayload {
   requestedMs?: number;
   waitedMs?: number | null;
   approvalId?: string;
+  targetItemId?: string | null;
   title?: string;
   reason?: string;
   decisions?: string[];
@@ -228,7 +229,7 @@ export interface TaskEventPayload {
     verbatim?: boolean;
   } | null>;
   tool?: ApprovalTool | null;
-  reviewed?: { concern?: number; provider?: string } | null;
+  reviewed?: ApprovalReview | null;
   // A tool call's MCP server, when the agent reports one apart from its name,
   // what it was given, what came back, and the image file it looked at.
   server?: string | null;
@@ -296,6 +297,12 @@ export interface TaskMessageContent {
 export interface TaskUploadLine {
   path: string;
   done?: boolean;
+}
+
+export interface ApprovalReview {
+  provider: "Jev" | "OpenAI";
+  concern: number;
+  allows: boolean;
 }
 
 export interface ApprovalTool {

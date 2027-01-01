@@ -12,6 +12,7 @@ import type { CaffoldContentDialog } from "#app/pages/(task-workspace)/component
 import {
   dedupeCanonicalEvents,
   eventIdentityKey,
+  type TargetedAutomaticApproval,
 } from "#app/pages/(task-workspace)/task-events.js";
 import {
   formatDate,
@@ -19,7 +20,7 @@ import {
   formatStatus,
   taskEventObservedMs,
 } from "#app/pages/(task-workspace)/task-format.js";
-import { runStatus } from "../runs.js";
+import { isApprovalForCommand, runStatus } from "../runs.js";
 import "./code-block.js";
 import type { CaffoldCodeBlock } from "./code-block.js";
 
@@ -36,6 +37,7 @@ interface CommandView {
   exitCode: number | null;
   durationMs: number | null;
   createdMs: number | null;
+  approvals: TargetedAutomaticApproval[];
 }
 
 interface StoredOutput {
@@ -68,9 +70,12 @@ export class CaffoldCommandDialog extends CaffoldElement {
   // keeps it.
   private openings = 0;
 
-  openCommand(event: TaskEvent, opener: HTMLButtonElement) {
+  openCommand(key: string, events: TaskEvent[], opener: HTMLButtonElement) {
+    const command = commandView(key, events);
+    if (!command) return;
+
     this.cancelOutput();
-    this.showCommand(event);
+    this.showCommand(command);
     this.openings += 1;
     this.requestUpdate();
     this.performUpdate();
@@ -92,20 +97,17 @@ export class CaffoldCommandDialog extends CaffoldElement {
     if (!open || !this.content.value?.open) {
       return;
     }
-    const next = dedupeCanonicalEvents(events).find(
-      (event) =>
-        event.type === "command_execution" &&
-        eventIdentityKey(event) === open.key,
-    );
+
+    const next = commandView(open.key, events);
     if (next) {
       this.showCommand(next);
       this.requestUpdate();
     }
   }
 
-  private showCommand(event: TaskEvent) {
-    this.command = commandView(event);
-    const itemId = this.command.fullOutputId;
+  private showCommand(command: CommandView) {
+    this.command = command;
+    const itemId = command.fullOutputId;
     if (this.stored?.itemId === itemId) return;
 
     this.cancelOutput();
@@ -280,6 +282,7 @@ function commandTemplate(
           </div>`
           : nothing
       }
+      ${command.approvals.map(approvalTemplate)}
     </dl>
     <section
       class="task-command-dialog-output"
@@ -309,12 +312,32 @@ function commandTemplate(
     </section>`;
 }
 
+function approvalTemplate({ payload, observedMs }: TargetedAutomaticApproval) {
+  const { provider, concern } = payload.reviewed;
+
+  return html`<div>
+    <dt>${message(copy.automaticApproval)}</dt>
+    <dd>
+      <bdi>${provider}</bdi> · ${message(copy.confirmationNeeded, {
+        percent: Math.round(concern * 100),
+      })} · <time>${formatDate(observedMs)}</time>
+    </dd>
+  </div>`;
+}
+
 // The command as its row reads it: a declined command did not complete, and
 // one still running says what the agent reports.
-function commandView(event: TaskEvent): CommandView {
+function commandView(key: string, events: TaskEvent[]): CommandView | null {
+  const canonical = dedupeCanonicalEvents(events);
+  const event = canonical.find(
+    (entry) =>
+      entry.type === "command_execution" && eventIdentityKey(entry) === key,
+  );
+  if (!event) return null;
+
   const payload = event.payload ?? {};
   return {
-    key: eventIdentityKey(event),
+    key,
     command: `${payload.command ?? ""}`.trim(),
     cwd: `${payload.cwd ?? ""}`.trim(),
     status: runStatus(event) || "unknown",
@@ -323,6 +346,7 @@ function commandView(event: TaskEvent): CommandView {
     exitCode: finiteNumber(payload.exitCode),
     durationMs: finiteNumber(payload.durationMs),
     createdMs: taskEventObservedMs(event),
+    approvals: canonical.filter((entry) => isApprovalForCommand(entry, event)),
   };
 }
 

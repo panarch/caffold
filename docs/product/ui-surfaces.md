@@ -695,9 +695,11 @@ A command reads as one line: how far along it is, the command on one line, its
 duration and a failure's exit code once it ends, and **View output**. A command
 still running reads **In progress** on a tinted row as tall as a finished one,
 so its ending changes only its words and color and moves nothing around it.
-View output opens **Command output** with the whole command, its working
-directory, status, and what it printed; open while the command runs, it follows
-the command and fills in when the command ends.
+**View output** opens **Command output** with the whole command, its working
+directory, status, and what it printed. Each automatic approval linked to that
+command appears here with the model's name, its estimate of how likely the
+request was to need your confirmation, and the decision time.
+The dialog follows the command while it runs and fills in when it ends.
 
 When a second consecutive command starts, both share one **N commands**
 card. Its header stays one line tall and counts every command as it starts.
@@ -739,11 +741,13 @@ The agent compacting its context reads as one centered capsule with its time:
 failed** in red. The agent waiting reads as the same capsule: **Waiting for
 30s** while it waits, then how long it actually waited, such as **Waited 16s**
 when new input ended it early, or **Waited** when the agent recorded no times.
-How an approval ended, such as **Approved by Jev · 3%
-concern**, and any other event with nothing more to show read as the same
-capsule, and each keeps that look once its turn folds into work details. When
-the capsule and its time do not fit one line, the time moves under the capsule,
-and a capsule wider than the line wraps inside itself.
+An automatic approval with a target ID appears only in **Command output**.
+If the command is missing, the approval stays hidden even after the turn ends.
+Automatic approvals without a target ID and other approval outcomes use the
+same capsule. So do other events with nothing more to show. Each capsule
+keeps its appearance when the turn folds into work details. When the
+capsule and its time do not fit one line, the time moves
+under the capsule, and a capsule wider than the line wraps inside itself.
 
 A prompt a person sent reads as the characters typed into the Composer, so
 Markdown syntax in it stays literal. Agent responses, reasoning summaries, and

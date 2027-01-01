@@ -1,4 +1,5 @@
 import type {
+  ApprovalReview,
   TaskEvent,
   TaskEventPosition,
   TaskEventsRange,
@@ -167,6 +168,10 @@ export function positionWithinRange(
 }
 
 export function isWorkEvent(event: TaskEvent) {
+  // A targeted automatic approval belongs only in Command output, even
+  // when its command hasn't arrived or is outside the loaded history.
+  if (isTargetedAutomaticApproval(event)) return false;
+
   return [
     "reasoning",
     "plan",
@@ -179,6 +184,29 @@ export function isWorkEvent(event: TaskEvent) {
     "task_failed",
     "approval_resolved",
   ].includes(event.type);
+}
+
+// Caffold timestamps every resolution and includes the review only when
+// the model answered the request.
+export interface TargetedAutomaticApproval extends TaskEvent {
+  type: "approval_resolved";
+  observedMs: number;
+  payload: {
+    turnId: string | null;
+    targetItemId: string;
+    reviewed: ApprovalReview;
+  };
+}
+
+export function isTargetedAutomaticApproval(
+  event: TaskEvent,
+): event is TargetedAutomaticApproval {
+  const { type, payload } = event;
+  return (
+    type === "approval_resolved" &&
+    !!payload?.reviewed &&
+    !!payload.targetItemId?.trim()
+  );
 }
 
 export function isTurnContinuationEvent(event: TaskEvent) {

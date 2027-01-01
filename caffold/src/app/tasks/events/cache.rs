@@ -1536,10 +1536,8 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn an_approval_seen_before_a_turns_first_read_stays_with_its_tool_call_and_before_its_answer() {
-        let cache = TurnEventCache::default();
-        let request = ApprovalRequest {
+    fn tool_approval() -> ApprovalRequest {
+        ApprovalRequest {
             requires_human: false,
             id: "approval-1".into(),
             turn_id: Some("restarted".into()),
@@ -1548,7 +1546,13 @@ mod tests {
             reason: None,
             detail: ApprovalDetail::default(),
             decisions: vec![ApprovalDecision::Allow],
-        };
+        }
+    }
+
+    #[test]
+    fn an_approval_seen_before_a_turns_first_read_stays_with_its_tool_call_and_before_its_answer() {
+        let cache = TurnEventCache::default();
+        let request = tool_approval();
 
         // A turn that outlived a backend restart is seen live before any read.
         cache.record_provider_lifecycle(item("restarted", "tool", 500));
@@ -1575,6 +1579,42 @@ mod tests {
                 "thread:restarted:prompt",
                 "thread:restarted:tool",
                 "thread:approval_requested:approval-1",
+                "thread:approval_resolved:approval-1",
+            ]
+            .map(|id| (id.to_string(), 100))
+        );
+    }
+
+    #[test]
+    fn a_first_read_keeps_an_approval_answer_after_intervening_work() {
+        let cache = TurnEventCache::default();
+        let request = tool_approval();
+        cache.record_provider_lifecycle(item("restarted", "tool", 500));
+        cache.record_local(approval_requested_event("thread", &request, 501, None));
+        cache.record_provider_lifecycle(item("restarted", "other", 502));
+        cache.record_local(approval_resolved_event(
+            "thread",
+            &request,
+            ApprovalOutcome::Decided(ApprovalDecision::Allow),
+            None,
+        ));
+
+        let turn = running("restarted", 100);
+        cache.accept_page(
+            "thread",
+            &page_of(vec![turn.clone()]),
+            listed(&turn, &["tool", "other"]),
+            2,
+            None,
+        );
+
+        assert_eq!(
+            order(&cache),
+            [
+                "thread:restarted:started",
+                "thread:restarted:tool",
+                "thread:approval_requested:approval-1",
+                "thread:restarted:other",
                 "thread:approval_resolved:approval-1",
             ]
             .map(|id| (id.to_string(), 100))
