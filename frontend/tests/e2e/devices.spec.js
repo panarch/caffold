@@ -54,6 +54,7 @@ test(
         ),
       ).toBe(true);
       await expect(guest.locator("details")).not.toHaveAttribute("open");
+      await expect(guest.getByRole("button", { name: "연결하기" }).locator("svg")).toBeVisible();
       await guest.screenshot({ path: testInfo.outputPath("entry-closed.png") });
 
       await guest.locator("summary").click();
@@ -118,6 +119,8 @@ test(
       await row.getByRole("button", { name: "Edit alias" }).click();
       const alias = dialog.locator("input");
       await expect(alias).toBeFocused();
+      await expect(dialog.getByRole("button", { name: "Cancel" }).locator("svg")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Save" }).locator("svg")).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("alias.png") });
 
       const name = "Test tablet " + "T".repeat(60);
@@ -566,6 +569,7 @@ test(
     pending.resolve();
     const retry = page.getByRole("button", { name: "Retry" });
     await expect(retry).toBeFocused();
+    await expect(retry.locator("svg")).toBeVisible();
     await expect(page.locator("progress")).toBeHidden();
     await retry.press("Enter");
 

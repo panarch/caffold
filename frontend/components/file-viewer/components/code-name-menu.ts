@@ -8,8 +8,10 @@ import {
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./code-name-menu.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./code-name-menu.css.js";
 
@@ -35,6 +37,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
   accessor snapshot: CodeNameMenuSnapshot | null = null;
 
   static override styles = [
+    scopedStyle(actionIcon, ".code-name-menu-icon"),
     scopedStyle(busySpin, ".code-name-menu-spinner"),
     styles,
   ];
@@ -69,7 +72,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
         data-code-name-action="definition"
         ?disabled=${starting}
         @click=${() => this.act("definition")}
-      >${translate(copy.goDefinition)}</button>
+      >${inlineIcon("CornerDownRight", "", "code-name-menu-icon")}<span class="code-name-menu-label">${translate(copy.goDefinition)}</span></button>
       <button
         ${this.hints.button({
           id: "references",
@@ -82,7 +85,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
         data-code-name-action="references"
         ?disabled=${starting}
         @click=${() => this.act("references")}
-      >${translate(copy.findReferences)}</button>
+      >${inlineIcon("TextSearch", "", "code-name-menu-icon")}<span class="code-name-menu-label">${translate(copy.findReferences)}</span></button>
       <slot></slot>
     `;
   }

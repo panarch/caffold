@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./build-mismatch-alert.locale.js";
 
 import styles from "./build-mismatch-alert.css.js";
@@ -62,7 +63,7 @@ export class CaffoldBuildMismatchAlert extends CaffoldElement {
           })}
           type="button"
           @click=${this.reload}
-        >${message(copy.reload)}</button>
+        >${inlineIcon("RefreshCw", "", "build-mismatch-icon")}${message(copy.reload)}</button>
       </div>
     `;
   }

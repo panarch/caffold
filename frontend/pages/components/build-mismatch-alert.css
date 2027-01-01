@@ -38,6 +38,11 @@
 
 .build-mismatch-alert button {
   position: relative;
+  display: inline-grid;
+  flex: none;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--interface-control-gap);
   min-height: var(--interface-compact-visual-size);
   padding: 0 var(--interface-control-padding-inline);
   border: 1px solid currentcolor;
@@ -46,6 +51,11 @@
   color: var(--danger);
   font: inherit;
   cursor: pointer;
+}
+
+.build-mismatch-icon {
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
 }
 
 .build-mismatch-alert button::before {

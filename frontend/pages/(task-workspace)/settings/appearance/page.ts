@@ -99,7 +99,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
       RANGES.every(
         (name) => settings[name] === DEFAULT_APPEARANCE_SETTINGS[name],
       );
-    const resetAllIcon = inlineIcon("RotateCcw", "", "settings-button-icon");
 
     return html`
       <div
@@ -125,7 +124,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
               ?disabled=${allDefault}
               @click=${resetAppearanceSettings}
             >
-              <span data-settings-icon="reset-all">${resetAllIcon}</span>
+              <span data-settings-icon="reset-all">${inlineIcon("RotateCcw", "", "settings-button-icon")}</span>
               <span>${message(copy.resetAll)}</span>
             </button>
           </header>

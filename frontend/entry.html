@@ -201,6 +201,25 @@
       cursor: pointer;
     }
 
+    button:not([hidden]) {
+      display: grid;
+      grid-auto-flow: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+    }
+
+    /* Lucide's Link and RefreshCw, as icons.ts draws them. */
+    button svg {
+      width: 1rem;
+      height: 1rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
     button:disabled {
       color: var(--disabled);
       background: var(--surface);
@@ -269,7 +288,13 @@
         aria-describedby="error"
       >
       <p id="error" role="alert"></p>
-      <button type="submit"></button>
+      <button type="submit">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+        <span></span>
+      </button>
 
       <details>
         <summary></summary>
@@ -284,7 +309,15 @@
 
     <section id="offline" role="alert" hidden>
       <p></p>
-      <button type="button"></button>
+      <button type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
+        </svg>
+        <span></span>
+      </button>
     </section>
   </main>
 
@@ -309,7 +342,7 @@
 
     get("h1").textContent = message(copy.title);
     get("label").textContent = message(copy.label);
-    submit.textContent = message(copy.connect);
+    get("form button span").textContent = message(copy.connect);
 
     get("summary").textContent = message(copy.guide);
     get("#web").textContent = message(copy.web);
@@ -318,7 +351,7 @@
     get("#recovery").textContent = message(copy.recovery);
 
     get("#offline p").textContent = message(copy.offline);
-    get("#offline button").textContent = message(copy.retry);
+    get("#offline button span").textContent = message(copy.retry);
 
     form.onsubmit = pair;
     get("#offline button").onclick = () => check();

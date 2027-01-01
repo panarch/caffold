@@ -11,6 +11,7 @@ import {
   fileNameFromPath,
   fileRepresentationCapabilities,
 } from "#components/dom.js";
+import type { FileViewerNoticeAction } from "#components/file-viewer.js";
 import type { ReviewViewer } from "../../representations.js";
 import { copy } from "./content.locale.js";
 
@@ -46,6 +47,12 @@ export interface ReviewView {
   changes: ReviewChanges;
 }
 
+interface NoticeOptions {
+  actionLabel?: string;
+  action?: FileViewerNoticeAction;
+  title?: string;
+}
+
 export type ReviewContent =
   | { kind: "unchanged" }
   | { kind: "loading" }
@@ -53,7 +60,7 @@ export type ReviewContent =
   | {
       kind: "notice";
       message: string;
-      options: { actionLabel?: string; action?: string; title?: string };
+      options: NoticeOptions;
     }
   | { kind: "document"; documentKind: DocumentPreviewKind }
   | { kind: "image" }
@@ -155,10 +162,7 @@ function remainingChangeViews(path: string) {
     : translate(copy.diffRemainsAvailable);
 }
 
-function notice(
-  message: () => string,
-  options: { actionLabel?: string; action?: string; title?: string },
-): ReviewContent {
+function notice(message: () => string, options: NoticeOptions): ReviewContent {
   return {
     kind: "notice",
     get message() {

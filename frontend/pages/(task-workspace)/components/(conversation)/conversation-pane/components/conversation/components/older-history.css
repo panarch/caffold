@@ -44,11 +44,20 @@
 
 .task-load-older button {
   position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--interface-control-gap);
   border-color: currentColor;
   border-radius: 5px;
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+.task-older-history-icon {
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
 }
 
 .task-load-older button::before {

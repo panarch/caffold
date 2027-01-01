@@ -9,6 +9,7 @@ import {
 import { type GitHubStatus, getGitHubStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./github-shortcuts.locale.js";
 
 import styles from "./github-shortcuts.css.js";
@@ -123,7 +124,7 @@ export class CaffoldSectionGithubShortcuts extends CaffoldElement {
           type="button"
           data-section-github-kind="issues"
           @click=${this.openGitHub}
-        >${message(copy.issues)}</button>
+        >${inlineIcon("CircleDot", "", "section-github-action-icon")}${message(copy.issues)}</button>
         <button
           ${this.hints.button({
             id: "github:pulls",
@@ -133,7 +134,7 @@ export class CaffoldSectionGithubShortcuts extends CaffoldElement {
           type="button"
           data-section-github-kind="pulls"
           @click=${this.openGitHub}
-        >${message(copy.pullRequests)}</button>
+        >${inlineIcon("GitPullRequest", "", "section-github-action-icon")}${message(copy.pullRequests)}</button>
       </nav>
     `;
   }

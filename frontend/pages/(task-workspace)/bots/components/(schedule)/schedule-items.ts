@@ -294,7 +294,11 @@ export class CaffoldScheduleItems extends CaffoldElement {
         aria-busy=${String(open.extending && open.read.pending)}
         @click=${() => (failed ? open.open() : open.extend())}
       >
-        ${open.extending && open.read.spinningId ? html`<span class="spinner" aria-hidden="true"></span>` : nothing}
+        ${
+          open.extending && open.read.spinningId
+            ? html`<span class="spinner" aria-hidden="true"></span>`
+            : inlineIcon(failed ? "RefreshCw" : "ChevronDown", "", "icon")
+        }
         ${label}
       </button>
     </div>`;

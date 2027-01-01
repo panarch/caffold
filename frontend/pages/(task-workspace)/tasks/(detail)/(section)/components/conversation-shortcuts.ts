@@ -14,6 +14,7 @@ import { copy } from "./conversation-shortcuts.locale.js";
 import "./conversation-shortcuts/components/fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldConversationForkDialog } from "./conversation-shortcuts/components/fork-dialog.js";
 
 import styles from "./conversation-shortcuts.css.js";
@@ -139,6 +140,7 @@ export class CaffoldSectionConversationShortcuts extends CaffoldElement {
         ?disabled=${Boolean(reason)}
         @click=${this.openForkDialog}
       >
+        ${inlineIcon("Split", "", "section-conversations-action-icon")}
         <span class="section-conversations-action-label"
           >${message(copy.forkConversation)}</span
         >

@@ -69,17 +69,25 @@
   }
 }
 
+/* Two halves, unless a label needs more than half to stay on one line. */
 .all {
-  display: grid;
+  display: flex;
   flex: none;
-  grid-template-columns: 1fr 1fr;
+  flex-wrap: wrap;
   padding: var(--interface-space-2);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .all button {
   position: relative;
+  display: flex;
+  flex: 1 0 0;
+  min-width: max-content;
+  align-items: center;
+  justify-content: center;
+  gap: var(--interface-control-gap);
   min-height: var(--interface-row-size);
+  padding-inline: var(--interface-space-1);
   font-weight: 500;
 }
 

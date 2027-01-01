@@ -16,8 +16,15 @@
   align-content: start;
 }
 
+/* Drawn as the Task's Git menu draws its items: an icon in one column and
+   its name in the next. */
 button {
   box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--interface-icon-small-size) max-content;
+  align-items: center;
+  justify-content: start;
+  gap: var(--interface-control-gap);
   height: var(--interface-compact-control-size);
   min-height: var(--interface-compact-control-size);
   padding-block: 0;
@@ -49,6 +56,16 @@ button:not(:disabled):focus-visible {
   button:not(:disabled):hover {
     background: var(--control-hover-bg);
   }
+}
+
+.code-name-menu-icon {
+  grid-area: 1 / 1;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+.code-name-menu-label {
+  grid-area: 1 / 2;
 }
 
 .code-name-menu-status,

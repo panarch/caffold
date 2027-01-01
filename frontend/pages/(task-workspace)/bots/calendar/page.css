@@ -1,7 +1,6 @@
 :host {
-  --bot-calendar-header-inset: var(--interface-space-7);
-
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -22,11 +21,11 @@ header {
   min-height: var(--task-workspace-header-size);
   padding-block: 0;
   padding-inline-start: calc(
-    var(--bot-calendar-header-inset) +
+    var(--interface-space-7) +
     var(--task-header-leading-space, 0rem)
   );
   padding-inline-end: calc(
-    var(--bot-calendar-header-inset) +
+    var(--interface-space-7) +
     var(--task-header-trailing-space, 0rem)
   );
   position: relative;
@@ -47,7 +46,27 @@ h2 {
 }
 
 @media (max-width: 520px) {
-  :host {
-    --bot-calendar-header-inset: var(--interface-space-4);
+  /* The title stands between Back and Switch conversation in the first row,
+     and the Bot filter ends the second, as the tools in Bot detail do. It
+     draws no frame here, so its arrow ends on the edge line. */
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, var(--interface-compact-visual-size));
+    row-gap: var(--task-workspace-header-row-gap);
+    padding-block: 0.4375rem;
+    padding-inline-start: var(--task-workspace-title-line);
+    padding-inline-end: calc(
+      var(--task-workspace-edge-line) -
+      var(--interface-control-padding-inline)
+    );
+  }
+
+  h2 {
+    margin-inline-end: var(--task-header-trailing-space, 0rem);
+  }
+
+  caffold-bot-filter {
+    justify-self: end;
   }
 }

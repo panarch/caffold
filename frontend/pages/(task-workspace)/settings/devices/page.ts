@@ -242,7 +242,7 @@ export class CaffoldSettingsDevicesPage extends CaffoldElement {
           ${this.hint("retry", retry)}
           @click=${() => this.read()}
         >
-          ${retry}
+          ${inlineIcon("RefreshCw", "", "icon")}${retry}
         </button>
       </p>
     `;
@@ -457,7 +457,7 @@ export class CaffoldSettingsDevicesPage extends CaffoldElement {
         })}
         @click=${() => this.readHistory(before ?? undefined)}
       >
-        ${label}
+        ${inlineIcon(retry ? "RefreshCw" : "ChevronDown", "", "icon")}${label}
       </button>
     `;
   }
@@ -565,7 +565,7 @@ export class CaffoldSettingsDevicesPage extends CaffoldElement {
             action: ACTION_HINT_ACTION.DIALOG_BUTTON,
           })}
         >
-          ${cancel}
+          ${inlineIcon("X", "", "icon")}${cancel}
         </button>
         ${add ? nothing : this.confirmButton(prompt.kind)}
       </caffold-form-dialog>
@@ -659,7 +659,7 @@ export class CaffoldSettingsDevicesPage extends CaffoldElement {
           action: ACTION_HINT_ACTION.DIALOG_BUTTON,
         })}
       >
-        ${label}
+        ${inlineIcon(kind === "rename" ? "Save" : "Trash2", "", "icon")}${label}
       </button>
     `;
   }

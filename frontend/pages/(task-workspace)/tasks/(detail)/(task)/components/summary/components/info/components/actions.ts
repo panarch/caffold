@@ -358,7 +358,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                               data-task-info-action="install-language-servers"
                               ?disabled=${archiving}
                               @click=${this.requestLanguageServerInstall}
-                            >${actionContent("Bot", installLabel)}</button>`
+                            >${actionIcon("Bot")}<span>${installLabel}</span></button>`
                           : nothing
                       }
                     </div>`
@@ -441,7 +441,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                       data-task-info-action="force-archive"
                       ?disabled=${archiving || Boolean(archiveUnavailable)}
                       @click=${this.requestAction}
-                    >${actionContent("ArchiveX", message(copy.discardChangesAndArchive))}</button>`
+                    >${actionIcon("ArchiveX")}<span>${message(copy.discardChangesAndArchive)}</span></button>`
                   : nothing
               }
             </div>`
@@ -593,11 +593,6 @@ function actionIcon(
     class=${busy ? "task-detail-action-icon is-busy" : "task-detail-action-icon"}
     aria-hidden="true"
   >${inlineIcon(busy ? "LoaderCircle" : icon, "", "task-detail-action-svg")}</span>`;
-}
-
-// A follow-up button's icon before its label.
-function actionContent(icon: string, label: string) {
-  return html`${actionIcon(icon)}<span>${label}</span>`;
 }
 
 function actionErrorMessage(error: Error | null) {

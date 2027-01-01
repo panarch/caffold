@@ -546,7 +546,7 @@ export class CaffoldAppShell extends CaffoldElement {
           data-action="retry-foreground-recovery"
           ?hidden=${!unavailable}
           @click=${this.retryForegroundRecovery}
-        >${translate(copy.retry)}</button>
+        >${inlineIcon("RefreshCw", "", "app-foreground-recovery-icon-svg")}${translate(copy.retry)}</button>
       </section>
       <caffold-update-dialog
         ${drawn(this.updateDialog)}

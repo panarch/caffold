@@ -114,6 +114,7 @@ test("a pressed name opens its menu, and one definition opens at its line in Sou
     "Go to definition",
     "Find references",
   ]);
+  await expect(menu.locator("button svg")).toHaveCount(2);
   // The name stays underlined while its menu is open, with the pointer away
   // from it as after a touch.
   await page.mouse.move(0, 0);
