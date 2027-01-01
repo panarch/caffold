@@ -531,6 +531,7 @@ fn is_caffold_application_path(value: &str) -> bool {
         || path.starts_with("/workspaces/")
         || path == "/notes"
         || path.starts_with("/notes/")
+        || path.starts_with("/previews/")
         || path == "/settings"
         || path.starts_with("/settings/")
         || path == "/api"
@@ -783,7 +784,7 @@ mod tests {
             "assistant_message",
             "Assistant response",
             Some(json!({
-                "text": "[relative](src/lib.rs:7) [external](https://example.com) `not [code](hidden.rs)`\n\n[app](/settings) [bots](/bots) [bot](/bots/bot-1) [browser](/bots/bot-1/browser?request=abc) [notes](/notes) [note](/notes/note-1) [pair](/notes/note-1?beside=note-2)"
+                "text": "[relative](src/lib.rs:7) [external](https://example.com) `not [code](hidden.rs)`\n\n[app](/settings) [preview](/previews/id/views/day.html?day=1#morning) [bots](/bots) [bot](/bots/bot-1) [browser](/bots/bot-1/browser?request=abc) [notes](/notes) [note](/notes/note-1) [pair](/notes/note-1?beside=note-2)"
             })),
             1,
         );

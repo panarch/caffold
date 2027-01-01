@@ -112,8 +112,8 @@ impl Previews {
     pub(super) async fn execute(&self, task: &str, call: PreviewCall) -> Result<Value, ApiError> {
         let row = match call {
             PreviewCall::ListPreviews {} => {
-                let items = self.list(task, None).await?;
-                let entries: Vec<_> = items.into_iter().map(|item| self.for_agent(item)).collect();
+                let rows = self.rows(task).await?;
+                let entries: Vec<_> = rows.into_iter().map(|row| self.for_agent(row)).collect();
                 return Ok(json!(entries));
             }
             PreviewCall::DeletePreview { preview_id } => {
@@ -137,14 +137,13 @@ impl Previews {
             }
         };
 
-        let origin = self.origin().await;
-        Ok(json!(self.for_agent(Item::new(row, origin.as_deref()))))
+        Ok(json!(self.for_agent(row)))
     }
 
-    fn for_agent(&self, item: Item) -> AgentItem {
+    fn for_agent(&self, row: Preview) -> AgentItem {
         AgentItem {
-            directory_path: self.root.join(&item.preview_id),
-            item,
+            directory_path: self.root.join(&row.preview_id),
+            item: Item::new(row, Some("/previews")),
         }
     }
 
@@ -192,24 +191,22 @@ impl Previews {
         .await
     }
 
-    pub(super) async fn list(&self, task: &str, host: Option<&str>) -> Result<Vec<Item>, ApiError> {
+    async fn rows(&self, task: &str) -> Result<Vec<Preview>, ApiError> {
         let store = self.store.clone();
         let task = task.to_owned();
-        let rows =
-            blocking(move || store.read(|t| t.previews(&task)).map_err(preview_error)).await?;
+        blocking(move || store.read(|t| t.previews(&task)).map_err(preview_error)).await
+    }
+
+    pub(super) async fn list(&self, task: &str, host: &str) -> Result<Vec<Item>, ApiError> {
+        let rows = self.rows(task).await?;
         if rows.is_empty() {
             return Ok(vec![]);
         }
 
-        let origin = match (self.links.get(), host) {
-            (Some(links), Some(host)) => links
-                .server()
-                .await
-                .and_then(|server| server.for_browser(host)),
-            (_, None) => self.origin().await,
-            (None, _) => None,
+        let origin = match self.links.get() {
+            Some(links) => links.for_browser(host).await,
+            None => None,
         };
-
         Ok(rows
             .into_iter()
             .map(|row| Item::new(row, origin.as_deref()))
@@ -232,10 +229,6 @@ impl Previews {
             Ok(Catalog { server, groups })
         })
         .await
-    }
-
-    async fn origin(&self) -> Option<String> {
-        self.links.get()?.origin().await
     }
 
     // Resolve the owner for detail publication in the same transaction that
@@ -339,10 +332,10 @@ impl Group {
 }
 
 impl Item {
-    fn new(row: Preview, origin: Option<&str>) -> Self {
+    fn new(row: Preview, base: Option<&str>) -> Self {
         Self {
-            url: origin.map(|base| format!("{base}/{}/", row.preview_id)),
-            unavailable: origin.is_none().then_some(
+            url: base.map(|base| format!("{base}/{}/", row.preview_id)),
+            unavailable: base.is_none().then_some(
                 "Web preview address unavailable. Check the local web preview server and Remote Access.",
             ),
             preview_id: row.preview_id,
@@ -495,6 +488,11 @@ mod tests {
             let id = &created["previewId"];
             assert!(valid_id(id.as_str().unwrap()));
             assert_eq!(created["title"], "A");
+            assert_eq!(
+                created["url"],
+                format!("/previews/{}/", id.as_str().unwrap())
+            );
+            assert!(created.get("unavailable").is_none());
 
             let path = Path::new(created["directoryPath"].as_str().unwrap());
             assert!(path.is_absolute());
@@ -535,6 +533,7 @@ mod tests {
                 .unwrap();
             let updated: Value = serde_json::from_str(&update).unwrap();
             assert_eq!(updated["directoryPath"], created["directoryPath"]);
+            assert_eq!(updated["url"], created["url"]);
             assert_eq!(updated["description"], "");
             assert_eq!(updated["title"], "A");
             assert_eq!(
@@ -549,13 +548,7 @@ mod tests {
             let items: Value = serde_json::from_str(&listing).unwrap();
             assert_eq!(items[0], updated);
 
-            let web = json!(
-                runtime
-                    .previews
-                    .list(owner, Some("localhost"))
-                    .await
-                    .unwrap()
-            );
+            let web = json!(runtime.previews.list(owner, "localhost").await.unwrap());
             assert!(web[0].get("directoryPath").is_none());
 
             let unrelated = root.path().join("keep");
@@ -613,7 +606,7 @@ mod tests {
         assert_eq!(catalog.groups[0].id, task);
         assert_eq!(catalog.groups[0].items.len(), 2);
         assert_eq!(service.count(task).await.unwrap(), 2);
-        let rows = service.list(task, None).await.unwrap();
+        let rows = service.list(task, "localhost").await.unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().any(|item| item.preview_id == first.preview_id));
 

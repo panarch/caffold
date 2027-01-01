@@ -696,12 +696,17 @@ the same owned path.
 The main application and the preview listener use different ports. All
 previews on one listener share a browser origin and can affect each other's
 storage. A preview ID selects files. Each request requires the same valid
-device cookie as the main application on that hostname. Browser lists
-offer local links for `127.0.0.1` and `localhost`, or the confirmed Serve
-link for a matching tailnet hostname. They cannot derive a preview URL
-from an arbitrary HTTPS proxy address. The agent tools have no browser host.
-They use the confirmed remote address when available and `127.0.0.1`
-when Serve is off. The agent tools and conversation details are scoped
+device cookie as the main application on that hostname.
+
+The registered browser gets preview addresses from `GET /api/previews`.
+The [link in the message](agent-runtimes.md#preview-tools) identifies the
+preview and page without providing an origin. The catalog uses the
+request host to offer a local URL for `127.0.0.1` or
+`localhost`, or the confirmed Serve URL for the matching tailnet hostname.
+An arbitrary HTTPS proxy address supplies no preview mapping. Only the
+preview listener serves files.
+
+The agent tools and conversation details are scoped
 to one conversation. [Settings](frontend.md#settings) can list and delete
 registered previews across the host. The provider governs direct agent file
 operations.

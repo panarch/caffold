@@ -12,7 +12,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hint-scope.js";
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
-import type { ConversationFileLink } from "#app/api.js";
+import { type ConversationFileLink, readPreviewCatalog } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, message } from "#app/localization.js";
 import {
@@ -22,6 +22,10 @@ import {
 } from "#app/markdown-images.js";
 import { parseLinkRoute } from "#app/navigation-routes.js";
 import { requestTaskImagePreview } from "#app/pages/(task-workspace)/components/(conversation)/image-preview-dialog.js";
+import {
+  openPreview,
+  previewListMessage,
+} from "#app/pages/(task-workspace)/components/preview-list.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import {
   emptyScrollSurfaceScope,
@@ -132,6 +136,10 @@ let wordsPromise: Promise<Words> | null = null;
 // Words once loaded, so Markdown draws in the update that changed it.
 let words: Words | null = null;
 
+// Messages drawn together share one catalog read. No addresses are cached
+// for a later render or a conversation opened again.
+let previewBatch: ReturnType<typeof startPreviewBatch> | undefined;
+
 // What an agent wrote, drawn from its Markdown. The Task's file references
 // become links into the Task's files, and with `code-block-controls` each
 // fenced block gets its name and actions.
@@ -172,6 +180,8 @@ export class CaffoldMarkdown extends CaffoldElement {
   private readonly arriving: { node: Element; until: number }[] = [];
   private arrivingTimer: number | undefined;
   private readonly imageLoader = new MarkdownImageLoader();
+  private previewLinks: HTMLAnchorElement[] = [];
+  private previewRead?: AbortController;
   private previewButtons: HTMLButtonElement[] = [];
   private actionHintLinks: LinkRecord[] = [];
   private scrollSurfaceRecords: ScrollSurfaceRecord[] = [];
@@ -180,16 +190,22 @@ export class CaffoldMarkdown extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    this.imageLoader.watch(this.body, this.imagesActive);
+    this.watchContent();
   }
 
   protected override updateLocalizedContent() {
     if (this.body) localizeMarkdownImages(this.body);
     for (const button of this.previewButtons) labelPreview(button);
+    for (const link of this.previewLinks) {
+      const status = link.querySelector<HTMLElement>(".web-preview-status");
+      if (status) labelPreviewStatus(status);
+    }
   }
 
   override disconnectedCallback() {
     this.imageLoader.releaseAll();
+    this.previewRead?.abort();
+    this.previewLinks = [];
     super.disconnectedCallback();
     this.settleArriving(true);
   }
@@ -247,8 +263,67 @@ export class CaffoldMarkdown extends CaffoldElement {
       this.draw(all);
     }
     if (drawing || changed.has("imagesActive")) {
-      this.imageLoader.watch(this.body, this.imagesActive);
+      this.watchContent();
     }
+  }
+
+  private watchContent() {
+    const body = this.body;
+    this.imageLoader.watch(body, this.imagesActive);
+    const links =
+      body?.isConnected && this.imagesActive
+        ? [...body.querySelectorAll<HTMLAnchorElement>("a[data-preview]")]
+        : [];
+    if (
+      links.length === this.previewLinks.length &&
+      links.every((link, index) => link === this.previewLinks[index])
+    )
+      return;
+
+    this.previewRead?.abort();
+    this.previewLinks = links;
+    if (body && links.length) void this.resolvePreviews(body, links);
+  }
+
+  // The click must open the final URL while it still has the user's gesture.
+  // A forwarded link can belong to a different Task or Bot.
+  private async resolvePreviews(body: HTMLElement, links: HTMLAnchorElement[]) {
+    const read = new AbortController();
+    this.previewRead = read;
+    for (const link of links) {
+      link.removeAttribute("href");
+      link.removeEventListener("click", openPreview);
+      link.querySelector(".web-preview-status")?.remove();
+    }
+
+    const urls = await previewUrls(read.signal);
+    if (read.signal.aborted) return;
+    this.previewRead = undefined;
+
+    for (const link of links) {
+      const target = link.dataset.preview ?? "";
+      const [id] = target.split(/[/?#]/, 1);
+      const base = urls?.get(id);
+      const page = target.slice(id.length).replace(/^\//, "");
+      const url = base && new URL(base + page);
+      if (url && url.pathname.startsWith(`/${id}/`)) {
+        link.href = url.href;
+        link.addEventListener("click", openPreview);
+      } else {
+        const status = document.createElement("span");
+        status.className = "web-preview-status";
+        status.role = "status";
+        status.dataset.reason = !urls
+          ? "readError"
+          : base === undefined
+            ? "missing"
+            : "unavailable";
+        labelPreviewStatus(status);
+        link.append(status);
+      }
+    }
+    this.actionHintLinks = collectActionHintLinks(body);
+    dispatchRendered(this);
   }
 
   actionHintScope({ scopeId = "", clipRoots = [] }: ActionHintPull = {}) {
@@ -850,6 +925,11 @@ function fadesIn(element: Element) {
 function visible(nodes: Iterable<ChildNode>): Visible[] {
   const items: Visible[] = [];
   for (const node of nodes) {
+    if (
+      node instanceof HTMLSpanElement &&
+      node.classList.contains("web-preview-status")
+    )
+      continue;
     const piece =
       node instanceof HTMLSpanElement && node.hasAttribute("data-piece");
     if (node.nodeType === Node.TEXT_NODE || piece) {
@@ -973,6 +1053,14 @@ function sameShell(before: Element, after: Element) {
   if (before instanceof CaffoldCodeBlock) {
     return true;
   }
+  // A resolved address is not a change to the Markdown being streamed.
+  if (before.hasAttribute("data-preview")) {
+    return (
+      before.getAttribute("data-preview") ===
+        after.getAttribute("data-preview") &&
+      before.getAttribute("title") === after.getAttribute("title")
+    );
+  }
   const names = (element: Element) =>
     element.getAttributeNames().filter((name) => name !== "data-arriving");
   const drawn = names(before);
@@ -1031,7 +1119,7 @@ function addImagePreviews(fragment: DocumentFragment) {
     if (!image || !src) continue;
     const path = new URL(src, window.location.origin).searchParams.get("path");
     const name = image.alt.trim() || path?.split("/").at(-1) || "";
-    if (slot.closest("a[href]")) {
+    if (slot.closest("a[href], a[data-preview]")) {
       if (!image.alt.trim()) image.alt = name;
       continue;
     }
@@ -1093,17 +1181,66 @@ function sanitizeAttributes(element: Element) {
 }
 
 function sanitizeLink(element: Element) {
-  const href = element.getAttribute("href") ?? "";
+  const href = element.getAttribute("href")?.trim() ?? "";
   if (!isSafeUrl(href)) {
     element.removeAttribute("href");
     element.replaceWith(...element.childNodes);
     return;
   }
 
+  if (href.startsWith("/previews/")) {
+    element.setAttribute("data-preview", href.slice("/previews/".length));
+    element.removeAttribute("href");
+  }
+
   if (!parseLinkRoute(href)) {
     element.setAttribute("target", "_blank");
     element.setAttribute("rel", "noreferrer");
   }
+}
+
+function previewUrls(signal: AbortSignal) {
+  if (!previewBatch || previewBatch.read.signal.aborted) {
+    previewBatch = startPreviewBatch();
+  }
+  const batch = previewBatch;
+  batch.readers++;
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (--batch.readers === 0) batch.read.abort();
+    },
+    { once: true },
+  );
+  return batch.urls;
+}
+
+function startPreviewBatch() {
+  queueMicrotask(() => {
+    previewBatch = undefined;
+  });
+
+  const read = new AbortController();
+  const urls = readPreviewCatalog(read.signal)
+    .then(({ groups }) => {
+      const result = new Map<string, string | null>();
+      for (const { items } of groups) {
+        for (const item of items) result.set(item.previewId, item.url);
+      }
+      return result;
+    })
+    .catch(() => null);
+
+  return { read, urls, readers: 0 };
+}
+
+function labelPreviewStatus(status: HTMLElement) {
+  const reason = status.dataset.reason;
+  const label =
+    reason === "readError" || reason === "unavailable"
+      ? previewListMessage(reason)
+      : message(copy.missingPreview);
+  status.textContent = ` (${label})`;
 }
 
 function applyLocalFileLinks(
@@ -1151,6 +1288,7 @@ function isCaffoldApplicationPath(value: string) {
     path.startsWith("/bots/") ||
     path === "/notes" ||
     path.startsWith("/notes/") ||
+    path.startsWith("/previews/") ||
     path === "/settings" ||
     path.startsWith("/settings/") ||
     path === "/api" ||

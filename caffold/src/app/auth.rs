@@ -907,6 +907,7 @@ mod tests {
             "/api/auth/events",
             "/api/server/bootstrap",
             "/api/server/settings",
+            "/api/previews",
             "/api/task-store/status",
             "/api/live",
             "/api/tasks",

@@ -430,10 +430,15 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-If a link in the conversation uses a different hostname, open the
-conversation's [Web previews](ui-surfaces.md#web-previews) list. Caffold can offer a
-link for a local address or the matching Tailscale Serve host. A custom
-HTTPS address for the app does not automatically provide a web preview URL.
+Open the same conversation link locally or through Tailscale Serve. Like
+a title in [Web Previews](ui-surfaces.md#web-previews), the link requests a
+separate window so the conversation stays open. It keeps the requested page,
+query and position within the page. If Caffold cannot find the preview or
+get its address, the message explains why beside the link text.
+For an older link with a fixed hostname, open the preview from the list.
+A custom HTTPS address for the app does not automatically provide a web
+preview URL.
+
 To find or remove a web preview without remembering which conversation created it,
 open **Settings → Web Previews**. A link forwarded to another Bot still belongs to the conversation
 that made it. Archiving, restoring, removing a worktree, moving a Bot or

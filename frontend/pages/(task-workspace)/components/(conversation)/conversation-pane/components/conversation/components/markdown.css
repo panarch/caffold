@@ -41,6 +41,16 @@
     text-underline-offset: 2px;
   }
 
+  & a[data-preview]:not([href]) {
+    color: var(--muted);
+  }
+
+  & .web-preview-status {
+    font-family: var(--font-ui);
+    font-size: var(--interface-meta-font-size);
+    line-height: var(--interface-line-height);
+  }
+
   & .markdown-preview-image-placeholder {
     color: var(--muted);
   }

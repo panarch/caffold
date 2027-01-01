@@ -1290,6 +1290,73 @@ test("a Bot shows an original attachment as text and keeps Tasks reachable", { t
   await expect(page.getByRole("textbox", { name: "New task prompt" })).toBeVisible();
 });
 
+test("a Bot can open a web preview forwarded from a Task with Enter or an Action Hint", { tag: ["@server-steady", "@webkit"] }, async ({ page, context }) => {
+  const previewId = "7d3ec596-5133-4540-bb4b-6ca281834ccb";
+  const href = `/previews/${previewId}/#today`;
+  const remote = { state: "ready", url: "https://studio.example.ts.net:8459" };
+  const url = `${remote.url}/${previewId}/`;
+  const row = { previewId, url, title: "Calendar", description: "" };
+  const preview = {
+    ...detail,
+    events: [event("answer", "assistant_message", 2000, {
+      phase: "final", text: `[Calendar](${href})`,
+    })],
+  };
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: preview }));
+  await context.route("**/api/previews", (route) => route.fulfill({
+    json: {
+      server: { localUrl: "http://127.0.0.1:5241", remote },
+      groups: [{ kind: "task", id: "other-task", name: "Planner", items: [row] }],
+    },
+  }));
+  await context.route(url, (route) => route.fulfill({ contentType: "text/html", body: '<p id="today">Today</p>' }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, preview);
+
+  const link = page.locator("caffold-bot-detail caffold-markdown").getByRole("link", { name: "Calendar" });
+  await expect(link).toHaveAttribute("href", `${url}#today`);
+  const opened = page.waitForEvent("popup");
+  await link.press("Enter");
+  const byEnter = await opened;
+  await expect(byEnter).toHaveURL(`${url}#today`);
+  await byEnter.close();
+
+  const hinted = page.waitForEvent("popup");
+  await activateActionHint(page, "Open Calendar in a new tab");
+  const byHint = await hinted;
+  await expect(byHint).toHaveURL(`${url}#today`);
+  await byHint.close();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await expect(link).toBeVisible();
+});
+
+test("Bot messages drawn together share the web preview catalog", { tag: "@server-steady" }, async ({ page }) => {
+  const answers = {
+    ...detail,
+    events: ["first", "second"].map((id, index) =>
+      event(id, "assistant_message", 1000 + index, {
+        phase: "final", turnId: id, text: `[${id}](/previews/draft/#${id})`,
+      }),
+    ),
+  };
+  const url = "http://localhost:5241/draft/";
+  const row = { previewId: "draft", url, title: "Draft", description: "" };
+  const groups = [{ kind: "bot", id: botId, name: "Planner", items: [row] }];
+  let reads = 0;
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: answers }));
+  await page.route("**/api/previews", (route) => {
+    reads++;
+    return route.fulfill({ json: { groups } });
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, answers);
+
+  const messages = page.locator("caffold-bot-detail caffold-markdown");
+  await expect(messages.getByRole("link", { name: "first" })).toHaveAttribute("href", url + "#first");
+  await expect(messages.getByRole("link", { name: "second" })).toHaveAttribute("href", url + "#second");
+  expect(reads).toBe(1);
+});
+
 test("a Bot previews its local picture and follows a linked picture in the same tab", { tag: ["@server-changes", "@webkit"] }, async ({ page, context }) => {
   const image = encodeURI(repositoryPath("frontend/tests/e2e/fixtures/home", "preview-image.svg")).replaceAll("(", "%28").replaceAll(")", "%29");
   const pictured = {

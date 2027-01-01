@@ -80,13 +80,15 @@ test("a restored workspace waits only while its session is being confirmed", {
   });
 
   try {
+    // A startup response can start the shared check as soon as pagehide
+    // marks the session pending, before pageshow resumes the workspace.
+    const check = page.waitForRequest("**/api/auth/session");
     await page.evaluate(() => {
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
     });
     await expect(workspace).toBeHidden();
     await expect(wait).toHaveCSS("display", "none");
 
-    const check = page.waitForRequest("**/api/auth/session");
     await page.evaluate(() => {
       window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     });

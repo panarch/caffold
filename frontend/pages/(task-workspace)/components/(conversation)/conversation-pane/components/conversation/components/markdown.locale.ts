@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  missingPreview: {
+    en: "Web preview not found. Check the link.",
+    ko: "웹 프리뷰를 찾을 수 없습니다. 링크를 확인하세요.",
+    ja: "Web プレビューが見つかりません。リンクを確認してください。",
+    es: "No se encontró la vista previa web. Comprueba el enlace.",
+    "zh-Hans": "找不到网页预览。请检查链接。",
+    "zh-Hant": "找不到網頁預覽。請檢查連結。",
+    pt: "Pré-visualização da web não encontrada. Confira o link.",
+    fr: "Aperçu web introuvable. Vérifiez le lien.",
+    de: "Webvorschau nicht gefunden. Prüfe den Link.",
+    it: "Anteprima web non trovata. Controlla il link.",
+    ru: "Веб-превью не найдено. Проверьте ссылку.",
+    ar: "تعذر العثور على معاينة الويب. تحقّق من الرابط.",
+  },
   previewName: {
     en: "Preview {name}",
     ko: "{name} 미리보기",

@@ -119,25 +119,19 @@ impl PreviewServer {
         match host.host() {
             "127.0.0.1" => Some(self.local_url.clone()),
             "localhost" => Some(self.local_url.replace("127.0.0.1", "localhost")),
-            name => self
-                .origin()
-                .filter(|origin| Url::parse(origin).is_ok_and(|url| url.host_str() == Some(name)))
-                .map(str::to_owned),
-        }
-    }
-
-    pub(super) fn origin(&self) -> Option<&str> {
-        match &self.remote {
-            PreviewRemote::Off => Some(&self.local_url),
-            PreviewRemote::Ready(url) => Some(url),
-            PreviewRemote::Unavailable => None,
+            name => {
+                let PreviewRemote::Ready(url) = &self.remote else {
+                    return None;
+                };
+                (Url::parse(url).ok()?.host_str()? == name).then(|| url.clone())
+            }
         }
     }
 }
 
 impl PreviewLinks {
-    pub(super) async fn origin(&self) -> Option<String> {
-        self.server().await?.origin().map(str::to_owned)
+    pub(super) async fn for_browser(&self, host: &str) -> Option<String> {
+        self.server().await?.for_browser(host)
     }
 
     pub(super) async fn server(&self) -> Option<PreviewServer> {
@@ -168,8 +162,6 @@ impl PreviewLinks {
             _ => PreviewRemote::Unavailable,
         };
         Some(PreviewServer {
-            // An agent has no browser Host header. Its local links must match
-            // the address opened by the menu bar and printed by the installer.
             local_url: format!("http://127.0.0.1:{port}"),
             remote,
         })
@@ -1418,11 +1410,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            links.origin().await.as_deref(),
+            links.for_browser("studio.example.ts.net").await.as_deref(),
             Some("https://studio.example.ts.net:8443")
         );
         assert_eq!(
-            links.origin().await.as_deref(),
+            links.for_browser("127.0.0.1:5178").await.as_deref(),
             Some("http://127.0.0.1:5179")
         );
     }
@@ -1440,7 +1432,10 @@ mod tests {
         });
         let server = PreviewLinks(control).server().await.unwrap();
         let remote = "https://studio.example.ts.net:8459";
-        assert_eq!(server.origin(), Some(remote));
+        assert_eq!(
+            server.for_browser("studio.example.ts.net").as_deref(),
+            Some(remote)
+        );
         assert_eq!(
             serde_json::to_value(server).unwrap(),
             serde_json::json!({
@@ -1460,8 +1455,12 @@ mod tests {
         });
         let server = PreviewLinks(control).server().await.unwrap();
 
-        assert_eq!(server.origin(), Some("http://127.0.0.1:5241"));
+        assert_eq!(
+            server.for_browser("127.0.0.1:5240").as_deref(),
+            Some("http://127.0.0.1:5241")
+        );
         assert!(matches!(server.remote, PreviewRemote::Off));
+        assert!(server.for_browser("studio.example.ts.net").is_none());
     }
 
     #[tokio::test]
@@ -1486,7 +1485,7 @@ mod tests {
         let status = links.0.snapshot().await;
         assert_eq!(status.state, TailscaleState::Ready);
         assert_eq!(status.preview, Some(PreviewState::Failed));
-        assert!(links.origin().await.is_none());
+        assert!(links.for_browser("studio.example.ts.net").await.is_none());
         assert_eq!(runner.calls().len(), 7);
     }
 
@@ -1524,7 +1523,12 @@ mod tests {
         let off = control.set_serve(false).await.unwrap();
         assert_eq!(off.state, TailscaleState::ServeOff);
         assert_eq!(off.preview, Some(PreviewState::Ready));
-        assert!(PreviewLinks(control).origin().await.is_none());
+        assert!(
+            PreviewLinks(control)
+                .for_browser("studio.example.ts.net")
+                .await
+                .is_none()
+        );
         assert_eq!(runner.calls()[10], ["serve", "--yes", "--https=443", "off"]);
         assert_eq!(
             runner.calls()[13],
@@ -1554,7 +1558,7 @@ mod tests {
             links.0.snapshot().await.preview,
             Some(PreviewState::LocalUnavailable)
         );
-        assert!(links.origin().await.is_none());
+        assert!(links.for_browser("studio.example.ts.net").await.is_none());
     }
 
     #[tokio::test]
@@ -1653,7 +1657,7 @@ mod tests {
         links.reconcile().await;
         assert_eq!(runner.calls().len(), 7);
         assert_eq!(
-            links.origin().await.as_deref(),
+            links.for_browser("studio.example.ts.net").await.as_deref(),
             Some("https://studio.example.ts.net:8444")
         );
 
