@@ -871,6 +871,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.details.value?.deactivate();
     this.closeZoomPopover();
     this.previewFiles.retain([]);
+    this.imageDrawn = false;
     this.requestUpdate();
   }
 
