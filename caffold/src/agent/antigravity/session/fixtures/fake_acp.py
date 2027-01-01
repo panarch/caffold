@@ -8,6 +8,7 @@ import time
 
 lock = threading.Lock()
 pending = None
+steering_prompts = 0
 started = False
 behavior = os.environ.get('ACP_FIXTURE_BEHAVIOR', 'pending')
 native = '63910fa2-b1ed-4e64-87b8-b9928c1d7015'
@@ -89,8 +90,10 @@ for line in sys.stdin:
         if pending is not None and behavior == 'steering-rejected':
             emit({'jsonrpc': '2.0', 'id': frame['id'], 'error': {'code': -32603, 'message': "Can't add this prompt: the running prompt is waiting for a permission or question answer"}})
             continue
-        if pending is not None and behavior == 'steering':
-            emit({'jsonrpc': '2.0', 'id': pending, 'result': {'stopReason': 'end_turn'}})
+        if behavior == 'steering':
+            steering_prompts += 1
+            if pending is not None:
+                emit({'jsonrpc': '2.0', 'id': pending, 'result': {'stopReason': 'end_turn'}})
 
         pending = frame['id']
         context(1200)
@@ -108,7 +111,11 @@ for line in sys.stdin:
 
         if behavior in ('immediate', 'context'):
             finish()
-        elif behavior in ('gated', 'context-gated', 'steering', 'steering-rejected'):
+        # Each new steering prompt answers its predecessor. Only the third
+        # prompt belongs to the gate, even if the finish file already exists.
+        elif behavior in ('gated', 'context-gated', 'steering-rejected') or (
+            behavior == 'steering' and steering_prompts == 3
+        ):
             threading.Thread(target=gate, daemon=True).start()
         elif behavior in ('permission', 'question'):
             params = {
