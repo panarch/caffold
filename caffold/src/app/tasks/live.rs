@@ -78,6 +78,7 @@ impl TaskLiveSource {
         bots::bot_list(
             self.list.store.clone(),
             self.list.sessions.clone(),
+            self.list.runtime.clone(),
             self.list.events.bots.subscribe(),
             self.list.sync.subscribe_updates(),
             self.list.shutdown.subscribe(),

@@ -270,6 +270,11 @@ it. The browser applies what the event carries, discards that response, and
 reads the list again; every caller waiting on the load receives the newer
 answer.
 
+Bot List, Subscribed Tasks and linked Tasks on the workspace board use the
+same approval status as Task List and Task Detail, including on first load
+and reconnect. The server sends `waitingOnApproval` only while a person
+can answer a request for that Task.
+
 Task Detail retains the existing viewer lease, agent subscription, bootstrap,
 sync, and event projection owners. A Task Detail channel opens with a
 `task-sync` whose reason is `stream-bootstrap`, sent before anything published

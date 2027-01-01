@@ -4,7 +4,7 @@ use tokio::sync::{broadcast, watch};
 
 use super::{WorkspaceRow, snapshot};
 use crate::{
-    app::tasks::{TaskDetailPublication, sessions::TaskSessions},
+    app::tasks::{TaskDetailPublication, runtime::TaskRuntime, sessions::TaskSessions},
     task_store::TaskStore,
 };
 
@@ -20,6 +20,7 @@ pub(in crate::app) enum BotListEvent {
 pub(in crate::app::tasks) fn bot_list(
     store: TaskStore,
     sessions: TaskSessions,
+    runtime: TaskRuntime,
     changes: watch::Receiver<()>,
     publications: broadcast::Receiver<TaskDetailPublication>,
     shutdown: broadcast::Receiver<()>,
@@ -29,6 +30,7 @@ pub(in crate::app::tasks) fn bot_list(
         move |(mut previous, mut changes, mut publications, mut shutdown)| {
             let store = store.clone();
             let sessions = sessions.clone();
+            let runtime = runtime.clone();
             async move {
                 loop {
                     if let Some(rows) = previous.as_ref() {
@@ -45,7 +47,7 @@ pub(in crate::app::tasks) fn bot_list(
                         }
                     }
 
-                    let rows = snapshot(&store, &sessions).await.ok()?;
+                    let rows = snapshot(&store, &sessions, &runtime).await.ok()?;
                     if previous.as_ref() == Some(&rows) {
                         continue;
                     }
