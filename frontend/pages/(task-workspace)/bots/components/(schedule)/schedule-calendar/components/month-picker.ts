@@ -92,11 +92,8 @@ export class CaffoldMonthPicker extends CaffoldElement {
           class="trigger"
           popovertarget="months"
         >
-          <span class="title">
-            <span class="words">${title}</span>
-            ${this.loading ? html`<caffold-loading-text aria-hidden="true">${title}</caffold-loading-text>` : nothing}
-          </span>
-          ${inlineIcon("ChevronDown", "", "icon")}
+          <span class="words">${title}</span>
+          ${this.loading ? html`<caffold-loading-text aria-hidden="true">${title}</caffold-loading-text>` : nothing}
         </button>
       </h3>
       <div

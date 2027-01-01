@@ -698,7 +698,7 @@ test("only a month without an answer looks like it is loading", { tag: "@server-
     await calendar.updateComplete;
     const picker = calendar.shadowRoot.querySelector("caffold-month-picker");
     await picker.updateComplete;
-    const parts = [...picker.shadowRoot.querySelectorAll(".title > *")]
+    const parts = [...picker.shadowRoot.querySelectorAll(".trigger > *")]
       .map((part) => [part.localName, getComputedStyle(part).opacity]);
     calendar.remove();
     return parts;

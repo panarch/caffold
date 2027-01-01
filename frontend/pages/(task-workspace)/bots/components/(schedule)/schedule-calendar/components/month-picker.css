@@ -9,9 +9,8 @@ h3 {
 .trigger {
   position: relative;
   anchor-name: --month-picker-trigger;
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: var(--interface-space-1);
   min-height: var(--interface-compact-visual-size);
   padding: 0 var(--interface-space-2);
   border: 0;
@@ -28,10 +27,8 @@ h3 {
   content: "";
 }
 
-.trigger .icon {
-  width: 0.625rem;
-  height: 0.625rem;
-  color: var(--muted);
+.trigger > * {
+  grid-area: 1 / 1;
 }
 
 .trigger:focus-visible {
@@ -47,14 +44,6 @@ h3:has(~ .panel:popover-open) .trigger {
   .trigger:hover {
     background: var(--layer-tint-hover);
   }
-}
-
-.title {
-  display: grid;
-}
-
-.title > * {
-  grid-area: 1 / 1;
 }
 
 /* A month without an answer has the loading text over its title. The title
