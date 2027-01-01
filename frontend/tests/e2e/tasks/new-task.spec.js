@@ -81,7 +81,7 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
   await expect(examples.locator("p:visible")).toHaveText([
     "In a separate worktree, fix the login error and open a PR.",
     "Write a plan for adding search, then work through it step by step.",
-    "Make two designs for the settings page and show them in a preview.",
+    "Make two designs for the settings page and show them in a web preview.",
   ]);
   const panelBox = await tasksPage.locator(".task-new-form .task-composer-panel").boundingBox();
   const headingBox = await examples.locator("h3").boundingBox();

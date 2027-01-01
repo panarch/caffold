@@ -356,7 +356,7 @@ struct TailscaleStatus: Decodable, Equatable {
             "Tailscale · Disconnected"
         case .serveOff:
             preview == .ready
-                ? "Tailscale · Previews still on"
+                ? "Tailscale · Web previews still on"
                 : "Tailscale · Connected · Serve off"
         case .configuring:
             "Tailscale · Configuring Serve..."
@@ -364,7 +364,7 @@ struct TailscaleStatus: Decodable, Equatable {
             "Tailscale · Turning Serve off..."
         case .ready:
             preview != nil && preview != .ready
-                ? "Tailscale · Serve on · Previews unavailable"
+                ? "Tailscale · Serve on · Web previews unavailable"
                 : "Tailscale · Connected · Serve on"
         case .unavailable:
             reasonCode == "serveTargetConflict"

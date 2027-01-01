@@ -3675,9 +3675,9 @@ after the page was left is discarded. The page has no restart control: the
 leader is Grok's process. The page does not read credentials or call provider
 APIs itself.
 
-Settings → Previews reads `GET /api/previews` on entry and foreground return.
-The response pairs the local listener and observed remote mapping with the
-registered previews. The same observation supplies the item links.
+Settings → Web Previews reads `GET /api/previews` on entry and foreground
+return. The response pairs the local listener and observed remote mapping with
+the registered previews. The same observation supplies the item links.
 A missing listener leaves the list manageable. Groups use the public Bot or
 Task ID and display name, ordered by newest registration. The page totals
 their items. On `DELETE /api/previews/{previewId}` the server resolves the

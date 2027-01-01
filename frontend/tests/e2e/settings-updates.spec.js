@@ -273,7 +273,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["notifications", "Open Notifications settings"],
     ["decision-model", "Open Approval Model settings"],
     ["browser-use", "Open Browser Use settings"],
-    ["previews", "Open Previews settings"],
+    ["previews", "Open Web Previews settings"],
     ["codex", "Open Codex settings"],
     ["claude", "Open Claude settings"],
     ["grok", "Open Grok settings"],

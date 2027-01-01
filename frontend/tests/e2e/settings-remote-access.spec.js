@@ -433,13 +433,13 @@ test(
     });
     await page.goto("/settings/remote-access");
     const remote = page.locator("caffold-settings-remote-access-page");
-    await expect(remote.getByText(/preview server and Tailscale Serve/)).toBeVisible();
+    await expect(remote.getByText(/web preview server and Tailscale Serve/)).toBeVisible();
     await expect(remote.getByRole("link", { name: "Open link" })).toHaveAttribute(
       "href",
       TAILNET_URL,
     );
     await remote.getByRole("button", { name: "Disable" }).click();
-    await expect(remote.getByText(/Remote previews are still on/)).toBeVisible();
+    await expect(remote.getByText(/Remote web previews are still on/)).toBeVisible();
     await remote.getByRole("button", { name: "Disable" }).click();
     await expect(remote.locator("[data-preview-warning]")).toHaveCount(0);
   },

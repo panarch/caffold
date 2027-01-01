@@ -2990,7 +2990,7 @@ for (const [path, title, pageSelector] of [
   ["/settings/notifications", "Notifications", "caffold-settings-notifications-page"],
   ["/settings/name-and-icon", "Name & Icon", "caffold-settings-name-and-icon-page"],
   ["/settings/remote-access", "Remote Access", "caffold-settings-remote-access-page"],
-  ["/settings/previews", "Previews", "caffold-settings-previews-page"],
+  ["/settings/previews", "Web Previews", "caffold-settings-previews-page"],
   ["/settings/voice", "Voice Input", "caffold-settings-voice-page"],
   ["/settings/voice-chat", "Voice Chat", "caffold-settings-voice-chat-page"],
   ["/settings/codex", "Codex", "caffold-settings-codex-page"],

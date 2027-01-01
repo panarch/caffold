@@ -343,7 +343,7 @@ impl Item {
         Self {
             url: origin.map(|base| format!("{base}/{}/", row.preview_id)),
             unavailable: origin.is_none().then_some(
-                "Preview address unavailable. Check the local preview server and Remote Access.",
+                "Web preview address unavailable. Check the local web preview server and Remote Access.",
             ),
             preview_id: row.preview_id,
             title: row.title,

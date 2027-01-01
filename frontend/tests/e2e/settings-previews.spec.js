@@ -41,7 +41,7 @@ function catalog() {
   };
 }
 
-test("Previews groups entries under their owners, with readable addresses and inset rows",
+test("Web Previews groups entries under their owners, with readable addresses and inset rows",
   { tag: "@all-viewports" }, async ({ page }, testInfo) => {
     const data = catalog();
     const long = "2026-12-29-calendar-".repeat(10);
@@ -55,9 +55,9 @@ test("Previews groups entries under their owners, with readable addresses and in
     await expect(view.getByText(remoteUrl)).toBeVisible();
     await expect(view.getByText(localUrl)).toBeVisible();
     await setLanguage("ko");
-    await expect(view.getByRole("heading", { level: 2 })).toHaveText("등록된 프리뷰 (6)");
+    await expect(view.getByRole("heading", { level: 2 })).toHaveText("등록된 웹 프리뷰 (6)");
     await expect(view.getByText(/에이전트가 만든 웹 시안을 브라우저에서/)).toBeVisible();
-    await expect(view.getByText(/프리뷰를 요청할 수 있습니다|캘린더 로딩/)).toHaveCount(0);
+    await expect(view.getByText(/웹 프리뷰를 요청할 수 있습니다|캘린더 로딩/)).toHaveCount(0);
     const groups = view.locator(".group");
     await expect(groups).toHaveCount(3);
     await expect(groups.first().locator("h3")).toContainText("나침반");
@@ -98,7 +98,7 @@ test("Previews groups entries under their owners, with readable addresses and in
     }
   });
 
-test("Settings previews share title, copy and delete actions and keep the final empty state",
+test("Settings web previews share title, copy and delete actions and keep the final empty state",
   { tag: ["@server-changes", "@webkit"] }, async ({ page, browserName }, testInfo) => {
     const data = catalog();
     const row = item(1, "Week");
@@ -150,10 +150,10 @@ test("Settings previews share title, copy and delete actions and keep the final 
     await view.getByRole("button", { name: /Month.*삭제/ }).click();
     await formDialog(page, { name: /Month/ }).getByRole("button", { name: "삭제" }).click();
     await expect(view.locator(".group")).toHaveCount(0);
-    await expect(view.getByText("등록된 프리뷰 (0)")).toBeVisible();
+    await expect(view.getByText("등록된 웹 프리뷰 (0)")).toBeVisible();
     await expect(view.locator(".empty p")).toHaveText([
-      "아직 프리뷰가 없습니다",
-      "봇이나 작업에서 에이전트에게 프리뷰를 요청할 수 있습니다.",
+      "아직 웹 프리뷰가 없습니다",
+      "봇이나 작업에서 에이전트에게 웹 프리뷰를 요청할 수 있습니다.",
     ]);
     await expect(view.getByText(/캘린더 로딩/)).toHaveCount(0);
     await expect(view.getByText(remoteUrl)).toBeVisible();
@@ -187,7 +187,7 @@ test("an unavailable link stays removable and a failed delete remains retryable"
     await remove.click();
     await submit.click();
     await expect(view.getByRole("alert")).toHaveText(/Some files could not be deleted/);
-    await expect(view.getByText("No previews yet")).toBeVisible();
+    await expect(view.getByText("No web previews yet")).toBeVisible();
   });
 
 test("a failed read stays distinct from an empty catalog and reentry reads again",
@@ -198,21 +198,21 @@ test("a failed read stays distinct from an empty catalog and reentry reads again
       : route.fulfill({ json: { server: { localUrl, remote: { state: "off" } }, groups: [] } }));
     await page.goto("/settings/previews");
     const view = page.locator(surface);
-    await expect(view.getByRole("alert")).toHaveText("Could not load previews.");
-    const guidance = view.getByText("You can ask the agent for a preview in a Bot or Task.");
-    await expect(view.getByText("No previews yet")).toHaveCount(0);
+    await expect(view.getByRole("alert")).toHaveText("Could not load web previews.");
+    const guidance = view.getByText("You can ask the agent for a web preview in a Bot or Task.");
+    await expect(view.getByText("No web previews yet")).toHaveCount(0);
     await expect(guidance).toHaveCount(0);
     await page.locator('button[data-settings-section="appearance"]').click();
     await expect(view).toBeHidden();
     await page.locator('button[data-settings-section="previews"]').click();
-    await expect(view.getByText("No previews yet")).toBeVisible();
+    await expect(view.getByText("No web previews yet")).toBeVisible();
     await expect(guidance).toBeVisible();
     await expect(view.getByText("Off", { exact: true })).toBeVisible();
     await expect(view.getByText(localUrl)).toBeVisible();
     expect(reads).toBe(2);
   });
 
-test("Previews keeps registered items when the listener is unavailable",
+test("Web Previews keeps registered items when the listener is unavailable",
   { tag: "@server-steady" }, async ({ page }) => {
     const data = catalog();
     data.server = null;
@@ -222,7 +222,7 @@ test("Previews keeps registered items when the listener is unavailable",
     await page.route("**/api/previews", (route) => route.fulfill({ json: data }));
     await page.goto("/settings/previews");
     const view = page.locator(surface);
-    await expect(view.getByText("Registered previews (4)")).toBeVisible();
+    await expect(view.getByText("Registered web previews (4)")).toBeVisible();
     await expect(view.locator("dd")).toHaveText(["Unavailable", "Unavailable", "Unavailable"]);
     await expect(view.locator("a, caffold-copy-value")).toHaveCount(0);
     await expect(view.getByRole("button", { name: /Delete/ })).toHaveCount(4);
