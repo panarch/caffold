@@ -133,7 +133,7 @@ async fn create(
 }
 
 async fn list(State(state): State<TaskState>) -> Result<Json<Vec<WorkspaceRow>>, ApiError> {
-    bots::snapshot(&state.task_store, &state.task_sessions)
+    bots::snapshot(&state.task_store, &state.task_sessions, &state.task_runtime)
         .await
         .map(Json)
 }
@@ -1577,6 +1577,54 @@ mod tests {
             .transaction(|t| t.delete_bot(&bot_id))
             .unwrap();
         assert_eq!(get(url).await.unwrap().status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn bot_lists_hide_an_agent_approval_wait_until_a_person_can_answer() {
+        use crate::agent::{Conversation, codex::CodexThread};
+        use crate::app::tasks::{live::TaskLiveSource, test_support::task_thread_list};
+        use futures_util::StreamExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let bot_id = Uuid::now_v7().to_string();
+        let directory = state.lifecycle.new_workspace_directory(&bot_id).unwrap();
+        let mut row = ManagedTask::new("thread", RunBy::Codex, None, None, None);
+        row.codex_cwd = Some(directory.to_string_lossy().into_owned());
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&row)?;
+                t.insert_bot(&bot_id, "thread")
+            })
+            .unwrap();
+
+        let mut thread = task_thread_list("thread", &directory)["data"][0].clone();
+        thread["status"] = json!({ "type": "active", "activeFlags": ["waitingOnApproval"] });
+        let thread: CodexThread = serde_json::from_value(thread).unwrap();
+        state
+            .task_sessions
+            .register_created_thread(
+                &client.driver(),
+                1,
+                Conversation::from(&thread),
+                None,
+                Default::default(),
+            )
+            .await;
+
+        let running = json!({ "type": "active", "activeFlags": [] });
+        let initial = list(State(state.clone())).await.unwrap();
+        assert_eq!(json!(initial.0)[0]["bots"][0]["threadStatus"], running);
+
+        let mut stream = Box::pin(TaskLiveSource::new(&state).bot_list());
+        let event = stream.next().await.unwrap();
+        assert_eq!(
+            json!(event)["payload"][0]["bots"][0]["threadStatus"],
+            running
+        );
     }
 
     #[tokio::test]

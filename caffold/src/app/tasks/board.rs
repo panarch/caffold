@@ -161,8 +161,9 @@ impl View {
                 runtime.grok(),
             )
             .await;
-            let mut live = projection
-                .snapshot
+            let mut live = runtime
+                .task_list_snapshot(projection.snapshot)
+                .await
                 .tasks
                 .into_iter()
                 .map(|task| (task.task_id.clone(), task))
@@ -1292,7 +1293,13 @@ mod tests {
 
         let root = tempfile::tempdir().unwrap();
         let list = task_thread_list("worker", root.path());
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/list", &list)]);
+        let mut reviewing = list.clone();
+        reviewing["data"][0]["status"] = json!({
+            "type": "active",
+            "activeFlags": ["waitingOnApproval", "waitingOnUserInput"]
+        });
+
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/list", reviewing)]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         seed(&state.task_store);
@@ -1312,6 +1319,10 @@ mod tests {
         let first = stream.next().await.unwrap();
         assert_eq!(first["payload"]["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(first["payload"]["tasks"][0]["recovery"], true);
+        assert_eq!(
+            first["payload"]["tasks"][0]["threadStatus"],
+            json!({ "type": "active", "activeFlags": ["waitingOnUserInput"] })
+        );
         assert_eq!(client.mock_requests().await.len(), 1);
 
         let thread: CodexThread = serde_json::from_value(list["data"][0].clone()).unwrap();

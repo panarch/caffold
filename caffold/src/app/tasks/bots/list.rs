@@ -6,7 +6,10 @@ use crate::{
     agent::ThreadStatus,
     app::{
         error::ApiError,
-        tasks::sessions::{SessionLifecycle, TaskSessions},
+        tasks::{
+            runtime::TaskRuntime,
+            sessions::{SessionLifecycle, TaskSessions},
+        },
     },
     task_store::TaskStore,
 };
@@ -38,6 +41,7 @@ pub(in crate::app) struct ActiveBot {
 pub(in crate::app::tasks) async fn snapshot(
     store: &TaskStore,
     sessions: &TaskSessions,
+    runtime: &TaskRuntime,
 ) -> Result<Vec<WorkspaceRow>, ApiError> {
     let store = store.clone();
     let (spaces, rows) =
@@ -67,6 +71,12 @@ pub(in crate::app::tasks) async fn snapshot(
             .await
             .filter(|s| s.lifecycle == SessionLifecycle::Subscribed)
             .and_then(|s| s.conversation);
+
+        let thread_status = match &live {
+            Some(c) => runtime.task_status(&row.task_id, c.status.clone()).await,
+            None => ThreadStatus::NotLoaded,
+        };
+
         let unseen = row.unseen();
 
         let i = index
@@ -78,9 +88,7 @@ pub(in crate::app::tasks) async fn snapshot(
             bot_id: bot.bot_id,
             task_id: row.task_id,
             title: row.display_name,
-            thread_status: live
-                .as_ref()
-                .map_or(ThreadStatus::NotLoaded, |c| c.status.clone()),
+            thread_status,
             background_work: live.as_ref().is_some_and(|c| c.background_work.is_active()),
             unseen,
             last_completed_ms: row.last_completed_at_ms,
