@@ -13,6 +13,7 @@
 | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | A view of changes to a file or commit. |
 | Language Servers | 언어 서버 | 言語サーバー | Servidores de lenguaje | 语言服务器 | 語言伺服器 | Servidores de linguagem | Serveurs de langage | Sprachserver | Server di linguaggio | Языковые серверы | خوادم اللغة | Services that answer code navigation queries. |
 | Browser Use | 브라우저 사용 | ブラウザー操作 | Uso del navegador | 浏览器使用 | 瀏覽器使用 | Uso do navegador | Utilisation du navigateur | Browsernutzung | Uso del browser | Работа с браузером | استخدام المتصفح | The agent tool for using a browser and its saved login profiles. |
+| Web Preview | 웹 프리뷰 | Web プレビュー | Vista previa web | 网页预览 | 網頁預覽 | Pré-visualização da web | Aperçu web | Webvorschau | Anteprima web | Веб-превью | معاينة ويب | A web page an agent makes in a conversation, opened from its link in a browser. A view of a file is a plain preview. |
 | Approval Model | 권한 승인 모델 | 権限承認モデル | Modelo de aprobación | 审批模型 | 核准模型 | Modelo de aprovação | Modèle d’approbation | Freigabemodell | Modello di approvazione | Модель подтверждения | نموذج الموافقة | The model that reviews a Task's permission requests when Caffold decides. |
 | Worktree | 워크트리 | ワークツリー | Árbol de trabajo | 工作树 | 工作樹 | Árvore de trabalho | Arbre de travail | Arbeitsbaum | Albero di lavoro | Рабочее дерево | شجرة العمل | A separate Git working tree. |
 | Archive | 보관 | アーカイブ | Archivar | 归档 | 封存 | Arquivar | Archiver | Archivieren | Archivia | Архивировать | أرشفة | Remove an item from the active list while retaining it. |

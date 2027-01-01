@@ -750,13 +750,13 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   await expect(popover.getByRole("link", { name: "Browser view" })).toBeVisible();
 
   const previews = popover.locator('[data-task-info-action="previews"]');
-  await expect(previews).toContainText("Previews (3)");
+  await expect(previews).toContainText("Web previews (3)");
   await popover.locator('[data-task-info-action="pin"]').focus();
   await page.keyboard.press("f");
   const hint = popoverActionHintDialog(page);
   for (const [action, name] of [
     ["pin", "Pin task"],
-    ["previews", "Previews (3)"],
+    ["previews", "Web previews (3)"],
     ["view-browser", "Browser view"],
     ["fork", "Fork task"],
     ["archive", "Archive task"],
@@ -782,7 +782,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   }
 
   await setPageDisplayLocale(page, "ko");
-  await expect(previews).toContainText("프리뷰 (3)");
+  await expect(previews).toContainText("웹 프리뷰 (3)");
   await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="view-browser"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="fork"] .task-detail-action-svg')).toBeVisible();
@@ -2376,7 +2376,7 @@ test(
     await page.keyboard.press("Escape");
 
     await trigger.click();
-    await expect(action).toContainText("Previews (1)");
+    await expect(action).toContainText("Web previews (1)");
     const muted = await action
       .locator(".task-detail-action-description")
       .evaluate((el) => getComputedStyle(el).color);
@@ -2386,8 +2386,8 @@ test(
 
     await action.press("Enter");
     const list = page.locator("caffold-preview-dialog");
-    await expect(list.getByRole("alert")).toHaveText("Could not load previews.");
-    await expect(list.getByText("No previews yet")).toHaveCount(0);
+    await expect(list.getByRole("alert")).toHaveText("Could not load web previews.");
+    await expect(list.getByText("No web previews yet")).toHaveCount(0);
     expect(reads).toBe(1);
 
     const recover = (revision, previewCount) =>
@@ -2452,14 +2452,14 @@ test(
       await page.evaluate((state) => {
         window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
       }, { taskId, task, provider: "codex", revision: 2, previewCount: 0 });
-      await expect(list.getByText("No previews yet")).toBeAttached();
+      await expect(list.getByText("No web previews yet")).toBeAttached();
       await expect(confirm).toBeVisible();
     } finally {
       response.resolve();
     }
     await expect(confirm).toBeHidden();
     await expect(list.getByRole("alert")).toContainText("Some files could not be deleted");
-    await expect(list.getByText("No previews yet")).toBeVisible();
+    await expect(list.getByText("No web previews yet")).toBeVisible();
     await expect(list.getByText(/calendar loading/)).toBeVisible();
     await expect(list.locator(".list")).toBeFocused();
     expect(reads).toBe(2);

@@ -225,32 +225,33 @@ Notes and delegated Tasks remain.
 the original conversation, summarizes it and waits. Existing requests still
 report to the original Bot.
 
-## Previews
+## Web Previews
 
-**Settings → Previews** shows the preview server on this computer, its local
-and remote addresses, and the total number of registered previews. The
-addresses identify the server. Open a preview from its title. The list groups
-previews by Bot or Task, including archived Tasks. When the list is empty,
-the page still shows the server and explains where to ask an agent for a
-preview.
+**Settings → Web Previews** shows the web preview server on this computer, its
+local and remote addresses, and the total number of registered web previews.
+The addresses identify the server. Open a web preview from its title. The list
+groups web previews by Bot or Task, including archived Tasks. When the list is
+empty, the page still shows the server and explains where to ask an agent for a
+web preview.
 
-Open Bot details or Task details to find **Previews** when the conversation
-has at least one preview. The row shows a window icon, the count in parentheses
-and a short description. In Task details it follows Pin or Unpin when available.
-The row and its count stay in place until you close and reopen details.
+Open Bot details or Task details to find **Web previews** when the conversation
+has at least one web preview. The row shows a window icon, the count in
+parentheses and a short description. In Task details it follows Pin or Unpin
+when available. The row and its count stay in place until you close and reopen
+details.
 
 The conversation list opens in a centered dialog on a wide screen and a bottom sheet on a
-phone. Deleting the last preview leaves the list open with an example request
+phone. Deleting the last web preview leaves the list open with an example request
 to send the agent. The next time you open details, the row is gone.
 
 A linked title has an external-link icon. Activating it requests a separate
-window so you can keep the conversation beside the preview. Your browser may
+window so you can keep the conversation beside the web preview. Your browser may
 open a tab instead. You can also drag the link or copy its address with the
 icon beside the title.
 
 **Delete** stays level with the title even when the description wraps. Deletion requires
-confirmation and includes the entry's files. The list opens previews on the
-hostname where this browser registered, using the local preview port or the
+confirmation and includes the entry's files. The list opens web previews on the
+hostname where this browser registered, using the local web preview port or the
 confirmed private Tailnet port. Unavailable links cannot be opened or copied.
 Changing Remote Access leaves links already sent or copied untouched.
 
@@ -438,7 +439,7 @@ Global New owns:
 - the prompt draft, attachments, and voice input;
 - the directory field above the Composer;
 - three example requests below the Composer: work in a separate worktree, a
-  plan, and a preview.
+  plan, and a web preview.
 
 Its header reads **New Task**.
 
@@ -1245,7 +1246,7 @@ The messages in chat remain.
 
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Devices, Notifications), Agent Tools (Approval Model, Browser Use, Previews), and
+Remote Access, Devices, Notifications), Agent Tools (Approval Model, Browser Use, Web Previews), and
 Agents (Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, Goose).
 About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
@@ -1299,7 +1300,7 @@ Settings includes:
   **Auth log** opens a dialog with the latest 50 authentication events and a
   button to read older events when available. Clearing a name restores the browser
   and OS label. Revoking the current device returns it to registration.
-- [Previews](#previews) for inspecting the server and managing its web previews;
+- [Web Previews](#web-previews) for inspecting the server and managing its web previews;
 - Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with
   the model each provider uses, Whisper's pinned revision, model download,
   cancellation, and deletion, API keys that can be saved, replaced, or removed
@@ -1427,8 +1428,8 @@ revokes that installation; opening Notifications there applies the revocation
 locally instead of silently subscribing again.
 
 Remote Access projects the backend-owned Tailscale state and Caffold Serve
-operation. Localhost can enable, disable or retry the main and preview
-mappings together. A preview connection failure leaves a working main URL
+operation. Localhost can enable, disable or retry the main and web preview
+mappings together. A web preview connection failure leaves a working main URL
 visible. If only one connection is disabled, use Disable again to stop the
 remaining one. On a remote address the Serve controls are read-only. The
 page still shows the ready address and the server's QR code for that URL.

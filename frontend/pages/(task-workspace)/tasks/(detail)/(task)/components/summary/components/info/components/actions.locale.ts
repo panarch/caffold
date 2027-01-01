@@ -4,7 +4,7 @@ export const copy = {
   previewDescription: {
     en: "View and manage websites created in this task.",
     ko: "이 작업에서 만든 웹 시안을 확인하고 관리합니다.",
-    ja: "このタスクで作成したウェブ案を確認・管理します。",
+    ja: "このタスクで作成した Web 案を確認・管理します。",
     es: "Consulta y gestiona los diseños web de esta tarea.",
     "zh-Hans": "查看和管理此任务创建的网页设计。",
     "zh-Hant": "查看並管理此工作建立的網頁設計。",

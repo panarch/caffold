@@ -431,13 +431,13 @@ the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
 If a link in the conversation uses a different hostname, open the
-conversation's [Previews](ui-surfaces.md#previews) list. Caffold can offer a
+conversation's [Web previews](ui-surfaces.md#web-previews) list. Caffold can offer a
 link for a local address or the matching Tailscale Serve host. A custom
-HTTPS address for the app does not automatically provide a preview URL.
-To find or remove a preview without remembering which conversation created it,
-open **Settings → Previews**. A link forwarded to another Bot still belongs to the conversation
+HTTPS address for the app does not automatically provide a web preview URL.
+To find or remove a web preview without remembering which conversation created it,
+open **Settings → Web Previews**. A link forwarded to another Bot still belongs to the conversation
 that made it. Archiving, restoring, removing a worktree, moving a Bot or
-restarting Caffold keeps previews. Deleting the conversation removes them.
+restarting Caffold keeps web previews. Deleting the conversation removes them.
 
 ## Product object boundary
 
@@ -450,7 +450,7 @@ independent objects:
 | Origin | Global New, managed Section, explicit GitHub Issue/PR Start Task, a native fork of an existing supported conversation, or continuation from another Task. |
 | Task | Caffold-owned membership, display identity, selected agent, and review entry point. |
 | Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, Muse Code session, or Goose session that owns prompts, turns, and agent activity. |
-| Preview | A conversation's entry in the preview list and a directory of static files. |
+| Web preview | A conversation's entry in the web preview list and a directory of static files. |
 | Note | Caffold-owned Markdown record shared across Bots and Tasks, changed through agents' Notes tools. |
 | Repository | Git repository in which the job is evaluated. |
 | Worktree | Git-owned execution and inspection environment. |
