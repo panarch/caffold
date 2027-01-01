@@ -607,6 +607,161 @@ test("an effort must be offered even when an unavailable default is supplied", a
   assert.equal(element.selectedEffort(), "");
 });
 
+const DEFERRED = {
+  provider: "codex", model: "later", displayName: "Later",
+  isDefault: true, effortStatus: "deferred", efforts: [], defaultEffort: null, speeds: [],
+};
+const LEVELS = { effortStatus: "available", efforts: ["off", "low", "high"], defaultEffort: "low" };
+
+test("only the selected deferred model needs a lookup and both answers gate submission", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  await answerModels(server, { models: [...CATALOG.models, DEFERRED], unavailable: [] });
+  await answerModes(server);
+  assert.equal(server.efforts().length, 0);
+
+  element.selectModel("later", "codex");
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), false);
+  const [request] = server.efforts();
+  assert.deepEqual(Object.fromEntries(request.url.searchParams), { provider: "codex", model: "later" });
+  assert.match(menuMarkup(element, "model"), /Checking reasoning levels/);
+  server.fireTimers();
+  assert.equal(drawing(element).model.busy, true);
+  assert.equal(server.efforts().length, 1);
+
+  answer(request, LEVELS);
+  await drain();
+  assert.equal(element.readyForSubmission(), true);
+  assert.equal(element.submissionOptions().effort, "low");
+  element.selectEffort("high");
+  assert.equal(element.submissionOptions().effort, "high");
+});
+
+test("a refused lookup stays blocked until retry confirms there is no adjustment", async (t) => {
+  const { element, server } = mount({ taskId: "mine", provider: "codex" });
+  t.after(() => server.restore());
+  const catalog = { models: [DEFERRED], unavailable: [] };
+  await answerModels(server, catalog);
+  const [first] = server.efforts();
+  assert.equal(first.url.searchParams.get("taskId"), "mine");
+  refuse(first, "offline");
+  await answerModes(server);
+  openModelMenu(element);
+  await answerModels(server, catalog);
+  assert.equal(server.efforts().length, 1);
+  assert.equal(element.readyForSubmission(), false);
+  assert.match(menuMarkup(element, "model"), /retry-efforts/);
+
+  element.handleModelIntent({ detail: { type: "retry-efforts" } });
+  element.handleModelIntent({ detail: { type: "retry-efforts" } });
+  assert.equal(server.efforts().length, 2);
+  assert.equal(element.readyForSubmission(), false);
+  answer(server.efforts()[1], { effortStatus: "unsupported", efforts: [], defaultEffort: null });
+  await drain();
+  assert.equal(element.readyForSubmission(), true);
+  assert.doesNotMatch(menuMarkup(element, "model"), /retry-efforts|data-effort/);
+  assert.equal(element.submissionOptions().effort, undefined);
+});
+
+test("a failed lookup keeps speed choices and cannot block a different model", async (t) => {
+  const { element, server } = mount({ provider: "codex" });
+  t.after(() => server.restore());
+  const model = { ...DEFERRED, speeds: [{ id: "fast", name: "Fast" }] };
+  await answerModels(server, { models: [model, ...CATALOG.models], unavailable: [] });
+  await answerModes(server);
+  refuse(server.efforts()[0], "offline");
+  await drain();
+  assert.match(menuMarkup(element, "model"), /data-speed="fast"/);
+  assert.equal(element.readyForSubmission(), false);
+
+  element.selectModel("gpt-6-astra", "codex");
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), true);
+  assert.doesNotMatch(menuMarkup(element, "model"), /retry-efforts/);
+  assert.equal(server.efforts().length, 1);
+});
+
+test("an inconclusive or contradictory reply never authorizes a turn", async (t) => {
+  const { element, server } = mount({ provider: "codex" });
+  t.after(() => server.restore());
+  await answerModels(server, { models: [DEFERRED], unavailable: [] });
+  await answerModes(server);
+
+  const invalid = [
+    DEFERRED,
+    { efforts: [], defaultEffort: null },
+    { ...LEVELS, efforts: [] },
+    { ...LEVELS, efforts: ["high", " "] },
+    { ...LEVELS, effortStatus: "unsupported" },
+    { ...LEVELS, effortStatus: "unsupported", efforts: [] },
+  ];
+  for (const [index, result] of invalid.entries()) {
+    answer(server.efforts()[index], result);
+    await drain();
+    assert.equal(element.readyForSubmission(), false);
+    assert.deepEqual(element.modelPicker.value.state.selected.reasoning, { type: "failed" });
+    element.handleModelIntent({ detail: { type: "retry-efforts" } });
+  }
+
+  answer(server.efforts()[invalid.length], LEVELS);
+  await drain();
+  assert.equal(element.readyForSubmission(), true);
+  assert.deepEqual(element.modelPicker.value.state.selected.reasoning, {
+    type: "available", levels: LEVELS.efforts, selected: "low",
+  });
+});
+
+test("changing models, Tasks or disconnecting retires the old reasoning request", async (t) => {
+  const { element, server } = mount({ provider: "codex", taskId: "one" });
+  t.after(() => server.restore());
+  const catalog = { models: [DEFERRED, { ...DEFERRED, model: "other", isDefault: false }], unavailable: [] };
+  await answerModels(server, catalog);
+  element.selectModel("other", "codex");
+  const [first, second] = server.efforts();
+  assert.equal(first.signal.aborted, true);
+  answer(first, LEVELS);
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), false);
+
+  element.reset({ taskId: "two", provider: "codex", initialSelection: { model: "other", effort: "high" } });
+  await answerModels(server, catalog);
+  assert.equal(second.signal.aborted, true);
+  refuse(second, "late");
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), false);
+  const third = server.efforts()[2];
+  assert.equal(third.url.searchParams.get("taskId"), "two");
+
+  element.isConnected = false;
+  element.disconnectedCallback();
+  assert.equal(third.signal.aborted, true);
+  element.isConnected = true;
+  element.connectedCallback();
+  answer(third, { effortStatus: "unsupported", efforts: [], defaultEffort: null });
+  await drain();
+  assert.equal(element.readyForSubmission(), false);
+  answer(server.efforts()[3], LEVELS);
+  await drain();
+  assert.equal(element.submissionOptions().effort, "high");
+  assert.equal(element.readyForSubmission(), true);
+});
+
+test("a fresh inline answer supersedes pending reasoning without waiting for it", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  await answerModels(server, { models: [DEFERRED], unavailable: [] });
+  const [pending] = server.efforts();
+  openModelMenu(element);
+  await answerModels(server, { models: [{ ...DEFERRED, ...LEVELS }], unavailable: [] });
+  assert.equal(pending.signal.aborted, true);
+  assert.equal(element.readyForSubmission(), false);
+  refuse(pending, "late");
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), true);
+  assert.equal(element.submissionOptions().effort, "low");
+});
+
 test("keeps a closed picker wordless while its list loads", (t) => {
   const { element, server } = mount({ provider: "codex" });
   t.after(() => server.restore());
@@ -1811,9 +1966,9 @@ function installAgentServer() {
       }
     },
   });
-  globalThis.fetch = (url) => {
+  globalThis.fetch = (url, options) => {
     const response = Promise.withResolvers();
-    requests.push({ url: new URL(url), response });
+    requests.push({ url: new URL(url), response, signal: options?.signal });
     return response.promise;
   };
 
@@ -1825,6 +1980,7 @@ function installAgentServer() {
     // Which agent each model request asked, in the order they went out.
     agentsAsked: () =>
       server.models().map(({ url }) => url.searchParams.get("provider")),
+    efforts: () => requests.filter((request) => request.url.pathname === "/api/agent/efforts"),
     permissions: () =>
       requests.filter(
         (request) => request.url.pathname === "/api/agent/permissions",

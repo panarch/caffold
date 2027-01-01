@@ -5,7 +5,7 @@
 //! carried to the running agent, so the composer and the conversation never
 //! say two different things.
 
-use crate::agent::driver::Setting;
+use crate::agent::driver::{ModelReasoning, Setting};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -578,7 +578,7 @@ fn model_options(answer: &Value) -> Vec<ModelOption> {
                 },
                 description: description.map(str::to_string),
                 is_default,
-                default_effort: None,
+                reasoning: ModelReasoning::known(efforts, None),
                 speeds: claude_speeds(
                     model
                         .get("supportsFastMode")
@@ -589,7 +589,6 @@ fn model_options(answer: &Value) -> Vec<ModelOption> {
                     .get("supportsAutoMode")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
-                efforts,
                 model: value,
             })
         })
@@ -899,8 +898,7 @@ mod tests {
                 display_name: "Opus".to_string(),
                 description: None,
                 is_default: true,
-                default_effort: None,
-                efforts: vec!["low".to_string(), "high".to_string()],
+                reasoning: ModelReasoning::known(vec!["low".to_string(), "high".to_string()], None),
                 speeds: claude_speeds(true),
                 supports_auto_mode: true,
             }])
@@ -937,8 +935,7 @@ mod tests {
                 display_name: "Haiku".to_string(),
                 description: None,
                 is_default: false,
-                default_effort: None,
-                efforts: Vec::new(),
+                reasoning: ModelReasoning::unsupported(),
                 speeds: Vec::new(),
                 supports_auto_mode: false,
             }])
@@ -972,8 +969,7 @@ mod tests {
                     display_name: "Sonnet".to_string(),
                     description: None,
                     is_default: true,
-                    default_effort: None,
-                    efforts: vec!["high".to_string()],
+                    reasoning: ModelReasoning::known(vec!["high".to_string()], None),
                     speeds: Vec::new(),
                     supports_auto_mode: true,
                 },
@@ -982,8 +978,7 @@ mod tests {
                     display_name: "Haiku".to_string(),
                     description: None,
                     is_default: false,
-                    default_effort: None,
-                    efforts: Vec::new(),
+                    reasoning: ModelReasoning::unsupported(),
                     speeds: Vec::new(),
                     supports_auto_mode: false,
                 },
@@ -1097,10 +1092,13 @@ mod tests {
         assert_eq!(models[0].model, "default");
         assert!(models[0].is_default);
         assert_eq!(models[0].speeds, claude_speeds(true));
-        assert_eq!(models[0].efforts, ["low", "medium", "high", "xhigh", "max"]);
+        assert_eq!(
+            models[0].reasoning.efforts(),
+            ["low", "medium", "high", "xhigh", "max"]
+        );
         assert_eq!(models[1].model, "haiku");
         assert!(!models[1].is_default);
-        assert!(models[1].efforts.is_empty());
+        assert!(models[1].reasoning.efforts().is_empty());
         assert!(models[1].speeds.is_empty());
     }
 

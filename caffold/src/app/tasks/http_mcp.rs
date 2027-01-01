@@ -3004,7 +3004,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_bot_creates_an_empty_bot_then_sends_its_first_request_by_bot_id() {
-        use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE, SpeedOption};
+        use crate::agent::driver::{
+            ModelOption, ModelReasoning, REVIEWED_PERMISSION_MODE, SpeedOption,
+        };
         use crate::app::decision_model::test_reviewer;
         use crate::app::tasks::{bots, test_support::task_state_with_reviewer};
         use uuid::Uuid;
@@ -3039,8 +3041,10 @@ mod tests {
                 display_name: "Opus".into(),
                 description: None,
                 is_default: true,
-                default_effort: Some("high".into()),
-                efforts: vec!["high".into(), "xhigh".into()],
+                reasoning: ModelReasoning::known(
+                    vec!["high".into(), "xhigh".into()],
+                    Some("high".into()),
+                ),
                 speeds: vec![SpeedOption {
                     id: "fast".into(),
                     name: "Fast".into(),

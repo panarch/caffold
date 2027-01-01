@@ -587,7 +587,7 @@ mod tests {
         CWD, REPORT_TIMEOUT, SESSION, init_frame, next_session_event, options,
     };
     use super::*;
-    use crate::agent::driver::ModelOption;
+    use crate::agent::driver::{ModelOption, ModelReasoning};
 
     fn version(version: &str) -> Version {
         Version::parse(version).unwrap()
@@ -618,8 +618,7 @@ mod tests {
             display_name: "Opus".to_string(),
             description: None,
             is_default: true,
-            default_effort: None,
-            efforts: Vec::new(),
+            reasoning: ModelReasoning::unsupported(),
             speeds: Vec::new(),
             supports_auto_mode: true,
         }

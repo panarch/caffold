@@ -2,7 +2,7 @@ use super::{TaskAgent, TaskRuntime};
 use crate::agent::{
     AgentError, NORMAL_SPEED, PermissionModes, TurnOptions,
     codex::codex_installation,
-    driver::{AgentInstallation, ModelOption, reviewed_permission_option},
+    driver::{AgentInstallation, ModelOption, ModelReasoning, reviewed_permission_option},
     task_management_tools::TaskTurnSelection,
 };
 use crate::app::{decision_model::ReviewerOffer, error::ApiError};
@@ -185,6 +185,20 @@ impl TaskRuntime {
         }
     }
 
+    pub(in crate::app::tasks) async fn agent_reasoning_for(
+        &self,
+        provider: TaskProvider,
+        task: Option<&str>,
+        model: &str,
+    ) -> Result<ModelReasoning, ApiError> {
+        let agent = self.new_task_agent(provider, ".").await?;
+        agent
+            .driver()
+            .model_reasoning(task, model)
+            .await?
+            .ok_or_else(|| AgentError::Held("Choose an available model.".into()).into())
+    }
+
     pub(in crate::app::tasks) async fn agent_permissions_for(
         &self,
         provider: TaskProvider,
@@ -287,11 +301,9 @@ impl TaskTurnSelection {
             // A running provider session can retain the old effort across a model switch.
             (None, Some(id)) => agent
                 .driver()
-                .models()
+                .model_reasoning(None, id)
                 .await?
-                .into_iter()
-                .find(|model| model.model == id)
-                .and_then(|model| model.default_effort),
+                .and_then(|answer| answer.default_effort().map(str::to_owned)),
         };
         let default_speed = if changed_model.is_some() {
             NORMAL_SPEED.into()

@@ -68,8 +68,12 @@ impl CopilotClient {
         let effort = bounded(options.effort.as_deref(), 64).ok_or(TurnRejected::Effort)?;
         if let Some(effort) = &effort
             && !chosen.map_or_else(
-                || models.iter().any(|model| model.efforts.contains(effort)),
-                |model| model.efforts.contains(effort),
+                || {
+                    models
+                        .iter()
+                        .any(|model| model.reasoning.efforts().contains(effort))
+                },
+                |model| model.reasoning.efforts().contains(effort),
             )
         {
             return Err(TurnRejected::Effort);
@@ -192,6 +196,40 @@ async fn read_models(program: &Path, limit: Duration) -> Result<Vec<ModelOption>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use copilot_sdk::Model;
+
+    #[tokio::test]
+    async fn an_inline_effort_belongs_only_to_the_model_that_offers_it() {
+        let client = CopilotClient::uninstalled();
+        let adjustable = installation::model_option(Model {
+            id: "adjustable".into(),
+            supported_reasoning_efforts: Some(vec!["low".into(), "high".into()]),
+            default_reasoning_effort: Some("low".into()),
+            ..Model::default()
+        })
+        .unwrap();
+        let fixed = installation::model_option(Model {
+            id: "fixed".into(),
+            ..Model::default()
+        })
+        .unwrap();
+
+        assert_eq!(adjustable.reasoning.default_effort(), Some("low"));
+        assert!(!fixed.reasoning.is_deferred());
+        *client.inner.catalog.lock().await = Some((Instant::now(), vec![adjustable, fixed]));
+
+        let mut options = TurnOptions {
+            effort: Some("high".into()),
+            ..TurnOptions::default()
+        };
+        assert!(client.accept_options(&options).await.is_ok());
+
+        options.model = Some("fixed".into());
+        assert!(matches!(
+            client.accept_options(&options).await,
+            Err(TurnRejected::Effort)
+        ));
+    }
 
     #[tokio::test]
     async fn models_stop_waiting_for_a_cli_that_never_answers() {

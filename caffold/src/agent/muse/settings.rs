@@ -4,7 +4,8 @@ use super::{MuseClient, Result, decode, failed, transport::meta_catalog, unavail
 use crate::agent::{
     AgentError, NORMAL_SPEED, PermissionModes, TurnOptions, TurnRejected,
     driver::{
-        AgentInstallation, ModelOption, PermissionModeOption, REVIEWED_PERMISSION_MODE, bounded,
+        AgentInstallation, ModelOption, ModelReasoning, PermissionModeOption,
+        REVIEWED_PERMISSION_MODE, bounded,
     },
 };
 use semver::Version;
@@ -259,7 +260,7 @@ impl MuseClient {
                 .find(|m| model.as_ref().map_or(m.is_default, |id| *id == m.model))
                 .ok_or(TurnRejected::Model)?;
             if let Some(e) = &effort
-                && !choice.efforts.contains(e)
+                && !choice.reasoning.efforts().contains(e)
             {
                 return Err(TurnRejected::Effort);
             }
@@ -383,8 +384,7 @@ async fn meta_models(exe: &str, default: Option<&str>) -> Vec<ModelOption> {
             display_name: id.clone(),
             model: id,
             description: None,
-            default_effort: None,
-            efforts: vec![],
+            reasoning: ModelReasoning::unsupported(),
             speeds: vec![],
             supports_auto_mode: false,
         })
@@ -463,10 +463,7 @@ impl Model {
             display_name: self.display_label,
             description: self.description,
             is_default: self.is_default,
-            default_effort: self
-                .default_reasoning_effort
-                .filter(|e| efforts.contains(e)),
-            efforts,
+            reasoning: ModelReasoning::known(efforts, self.default_reasoning_effort),
             speeds: vec![],
             supports_auto_mode: false,
         }
@@ -509,8 +506,8 @@ mod tests {
         .unwrap();
 
         let choice = row.option();
-        assert_eq!(choice.efforts, ["low", "high", "max"]);
-        assert_eq!(choice.default_effort.as_deref(), Some("max"));
+        assert_eq!(choice.reasoning.efforts(), ["low", "high", "max"]);
+        assert_eq!(choice.reasoning.default_effort(), Some("max"));
     }
 
     #[test]
@@ -523,8 +520,8 @@ mod tests {
 
         let choice = row.option();
 
-        assert!(choice.efforts.is_empty());
-        assert!(choice.default_effort.is_none());
+        assert!(choice.reasoning.efforts().is_empty());
+        assert!(choice.reasoning.default_effort().is_none());
     }
 
     #[test]
@@ -541,8 +538,8 @@ mod tests {
 
         let choice = row.option();
         assert_eq!(choice.model, "ember");
-        assert_eq!(choice.efforts, ["high"]);
-        assert_eq!(choice.default_effort.as_deref(), Some("high"));
+        assert_eq!(choice.reasoning.efforts(), ["high"]);
+        assert_eq!(choice.reasoning.default_effort(), Some("high"));
         assert!(choice.speeds.is_empty());
     }
 

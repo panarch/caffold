@@ -8,8 +8,11 @@ import {
   AGENT_PROVIDERS,
   type AgentModels,
   type AgentPermissionModes,
+  getAgentEfforts,
   getAgentModels,
   getAgentPermissions,
+  type ModelReasoning,
+  type ResolvedReasoning,
   type TaskSettingChange,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -26,6 +29,7 @@ import {
   type ModelPickerAgent,
   type ModelPickerOption,
   NORMAL_SPEED,
+  type PickerReasoning,
 } from "./turn-options/components/model-picker.js";
 import { copy } from "./turn-options.locale.js";
 import "./turn-options/components/permission-picker.js";
@@ -117,8 +121,20 @@ type ModelIdentity = Pick<ModelPickerOption, "provider" | "model">;
 
 interface ModelOption extends ModelPickerOption {
   isDefault: boolean;
-  defaultReasoningEffort: string;
+  reasoning: ModelReasoning;
 }
+
+// Only a deferred selection has a request lifetime. A settled answer belongs
+// to the list entry, while an error stays retryable for just that selection.
+type EffortRequest =
+  | { phase: "pending"; key: string; controller: AbortController }
+  | { phase: "failed"; key: string };
+
+type EffortEvent =
+  | "selection"
+  | "disconnect"
+  | "retry"
+  | { controller: AbortController; result: ResolvedReasoning | null };
 
 // What a person picked during this editing lifetime, and null where they
 // picked nothing. Everything the control shows is worked out again from this,
@@ -203,6 +219,8 @@ export class CaffoldTurnOptions extends CaffoldElement {
   );
   private modelRequestCount = 0;
   private modelLoadingFeedback = createLoadingFeedback();
+  private effortRequest: EffortRequest | null = null;
+  private effortLoadingFeedback = createLoadingFeedback();
   // The last permission list answered or refused for its target and the one on its way.
   private permissionList: PermissionList | null = null;
   private permissionRequest: PermissionTarget | null = null;
@@ -225,6 +243,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       this.reviewerChanged,
     );
     this.askAgents({ again: false });
+    this.updateEfforts("selection");
     this.requestPermissionList();
     this.followModelLoading();
     this.draw();
@@ -240,6 +259,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     for (const list of this.agentLists) {
       list.requestId = 0;
     }
+    this.updateEfforts("disconnect");
     this.permissionRequestId += 1;
     this.permissionRequest = null;
     this.endLoadingFeedback(this.modelLoadingFeedback);
@@ -339,11 +359,15 @@ export class CaffoldTurnOptions extends CaffoldElement {
     };
   }
 
-  // A turn carries a mode from the list answered for the chosen model, so it
-  // waits for that list. A list that could not be read, or that allows no
-  // mode, holds it as well: nothing is sent under a mode nobody was shown.
+  // A deferred entry is unresolved even after a failed lookup. Only a
+  // confirmed answer can establish that a model offers no adjustment.
   readyForSubmission() {
-    return Boolean(this.selectedPermission());
+    const model = this.selectedModel();
+    return (
+      model !== null &&
+      model.reasoning.type !== "deferred" &&
+      Boolean(this.selectedPermission())
+    );
   }
 
   choiceRevision() {
@@ -472,9 +496,13 @@ export class CaffoldTurnOptions extends CaffoldElement {
       agents: this.listedAgents().map(pickerAgent),
       noAgentInstalled: this.noAgentInstalled(),
       browse: selected?.provider ?? waitingFor,
-      selected,
-      effort: this.selectedEffort(),
-      speed: this.selectedSpeed(),
+      selected: selected
+        ? {
+            ...selected,
+            reasoning: this.pickerReasoning(selected),
+            speed: this.selectedSpeed(),
+          }
+        : null,
       provider,
       showLoading: this.modelLoadingFeedback.visible,
       unavailableReason:
@@ -530,6 +558,10 @@ export class CaffoldTurnOptions extends CaffoldElement {
       case "model":
         this.selectModel(intent.model, intent.provider);
         break;
+      case "retry-efforts":
+        this.updateEfforts("retry");
+        this.reconcile();
+        break;
       case "effort":
         this.selectEffort(intent.effort);
         break;
@@ -580,9 +612,13 @@ export class CaffoldTurnOptions extends CaffoldElement {
 
   private selectEffort(effort: string) {
     const model = this.selectedModel();
-    if (!model) {
+    if (
+      model?.reasoning.type !== "available" ||
+      !model.reasoning.levels.includes(effort)
+    ) {
       return;
     }
+
     if (this.requestSetting("effort", effort)) return;
     this.chooseModel(model);
     this.choiceVersion += 1;
@@ -691,6 +727,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     if (!this.isConnected) {
       return;
     }
+    this.updateEfforts("selection");
     this.requestPermissionList();
     this.followModelLoading();
     this.draw();
@@ -754,6 +791,75 @@ export class CaffoldTurnOptions extends CaffoldElement {
     } else {
       this.endLoadingFeedback(this.modelLoadingFeedback);
     }
+  }
+
+  // Idle starts a lookup when selection requires one. Changing targets or
+  // disconnecting retires either pending or failed work. A failure on the
+  // same target remains until retry. Only the current request can settle.
+  private updateEfforts(event: EffortEvent) {
+    const model = event === "disconnect" ? null : this.selectedModel();
+    const { taskId } = this.context;
+    const key =
+      model?.reasoning.type === "deferred"
+        ? JSON.stringify([taskId, model.provider, model.model])
+        : null;
+    const request = this.effortRequest;
+
+    if (typeof event === "object") {
+      if (
+        request?.phase !== "pending" ||
+        request.controller !== event.controller ||
+        request.key !== key ||
+        !model
+      ) {
+        return;
+      }
+
+      this.endLoadingFeedback(this.effortLoadingFeedback);
+      if (event.result) {
+        model.reasoning = event.result;
+        this.effortRequest = null;
+      } else {
+        this.effortRequest = { phase: "failed", key };
+      }
+      this.reconcile();
+      return;
+    }
+
+    if (event === "retry" && request?.phase !== "failed") return;
+    if (event === "selection" && request?.key === key) return;
+
+    if (request?.phase === "pending") request.controller.abort();
+    this.effortRequest = null;
+
+    if (!key || !model) {
+      this.endLoadingFeedback(this.effortLoadingFeedback);
+      return;
+    }
+
+    const controller = new AbortController();
+    this.effortRequest = { phase: "pending", key, controller };
+    this.startLoadingFeedback(this.effortLoadingFeedback);
+    void this.loadEfforts(model, taskId, controller);
+  }
+
+  private async loadEfforts(
+    model: ModelIdentity,
+    taskId: string,
+    controller: AbortController,
+  ) {
+    let result: ResolvedReasoning | null = null;
+    try {
+      result = await getAgentEfforts(
+        model.provider,
+        model.model,
+        taskId,
+        controller.signal,
+      );
+    } catch {
+      // Leave the selection unresolved so that retry asks for the same model.
+    }
+    this.updateEfforts({ controller, result });
   }
 
   private async loadPermissions(target: PermissionTarget) {
@@ -929,18 +1035,39 @@ export class CaffoldTurnOptions extends CaffoldElement {
     return { model: matches.length === 1 ? matches[0] : null, waitingFor: "" };
   }
 
+  private pickerReasoning(model: ModelOption): PickerReasoning {
+    switch (model.reasoning.type) {
+      case "available":
+        return {
+          type: "available",
+          levels: model.reasoning.levels,
+          selected: this.selectedEffort(model) || null,
+        };
+      case "unsupported":
+        return model.reasoning;
+      case "deferred":
+        return this.effortRequest?.phase === "failed"
+          ? { type: "failed" }
+          : {
+              type: "pending",
+              showLoading: this.effortLoadingFeedback.visible,
+            };
+    }
+  }
+
   // Reasoning and speed belong to the model they were set on: a person's to
   // the model they picked, the remembered ones to the remembered model.
-  private selectedEffort() {
-    const model = this.selectedModel();
-    const efforts = model?.supportedReasoningEfforts ?? [];
+  private selectedEffort(model = this.selectedModel()) {
+    if (model?.reasoning.type !== "available") return "";
+
+    const { levels: efforts, defaultLevel } = model.reasoning;
     const offered = (value: string | null | undefined) =>
       efforts.find((option) => option === value) ?? "";
     return (
       (sameModel(model, this.choice.model) && offered(this.choice.effort)) ||
       (this.isRememberedModel(model) &&
         offered(this.context.initialSelection.effort)) ||
-      offered(model?.defaultReasoningEffort) ||
+      defaultLevel ||
       (!this.saved && efforts[0]) ||
       ""
     );
@@ -1156,10 +1283,7 @@ function modelOptions(response: AgentModels): ModelOption[] {
             model: value,
             displayName: model.displayName.trim(),
             isDefault: model.isDefault,
-            defaultReasoningEffort: (model.defaultEffort ?? "").trim(),
-            supportedReasoningEfforts: model.efforts
-              .map((effort) => effort.trim())
-              .filter(Boolean),
+            reasoning: model.reasoning,
             speeds: model.speeds.flatMap((speed) => {
               const id = speed.id.trim();
               const name = speed.name.trim();

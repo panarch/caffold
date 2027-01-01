@@ -1,25 +1,41 @@
 use super::commands::task_cwd;
 use super::store::task_store_get;
-use crate::agent::PermissionModes;
+use crate::agent::{PermissionModes, driver::ModelReasoning};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::runtime::{AgentInstallationsPayload, AgentModelsPayload};
-use axum::Json;
 use axum::extract::{Query, State};
+use axum::{Json, Router, routing::get};
 use serde::Deserialize;
 
 use crate::task_store::TaskProvider;
 
+pub(super) fn router() -> Router<TaskState> {
+    Router::new()
+        .route("/api/agent/models", get(agent_models))
+        .route("/api/agent/efforts", get(agent_efforts))
+        .route("/api/agent/permissions", get(agent_permissions))
+        .route("/api/agent/installations", get(agent_installations))
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AgentModelsQuery {
+struct AgentEffortsQuery {
+    provider: Option<String>,
+    task_id: Option<String>,
+    model: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentModelsQuery {
     provider: Option<String>,
     task_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AgentPermissionsQuery {
+struct AgentPermissionsQuery {
     cwd: Option<String>,
     provider: Option<String>,
     task_id: Option<String>,
@@ -31,19 +47,11 @@ pub(super) struct AgentPermissionsQuery {
 ///
 /// Each agent is asked on a request of its own, so one that is slow to answer
 /// holds back only its own list while the others' are already in use.
-pub(super) async fn agent_models(
+async fn agent_models(
     State(state): State<TaskState>,
     Query(query): Query<AgentModelsQuery>,
 ) -> Result<Json<AgentModelsPayload>, ApiError> {
-    let provider = query
-        .provider
-        .as_deref()
-        .map(str::trim)
-        .and_then(TaskProvider::from_name)
-        .ok_or_else(|| ApiError::BadRequest {
-            code: "unsupported_provider",
-            message: "Caffold does not drive that agent.".to_string(),
-        })?;
+    let provider = requested_provider(query.provider.as_deref())?;
     let task = task_for_agent(&state, provider, query.task_id).await?;
     Ok(Json(
         state
@@ -53,7 +61,29 @@ pub(super) async fn agent_models(
     ))
 }
 
-pub(super) async fn agent_permissions(
+async fn agent_efforts(
+    State(state): State<TaskState>,
+    Query(query): Query<AgentEffortsQuery>,
+) -> Result<Json<ModelReasoning>, ApiError> {
+    let provider = requested_provider(query.provider.as_deref())?;
+    let model = query
+        .model
+        .as_deref()
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| ApiError::BadRequest {
+            code: "missing_model",
+            message: "Choose a model to check its reasoning levels.".into(),
+        })?;
+    let task = task_for_agent(&state, provider, query.task_id).await?;
+
+    state
+        .task_runtime
+        .agent_reasoning_for(provider, task.as_deref(), model)
+        .await
+        .map(Json)
+}
+
+async fn agent_permissions(
     State(state): State<TaskState>,
     Query(query): Query<AgentPermissionsQuery>,
 ) -> Result<Json<PermissionModes>, ApiError> {
@@ -64,10 +94,7 @@ pub(super) async fn agent_permissions(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("codex");
-    let provider = TaskProvider::from_name(name).ok_or_else(|| ApiError::BadRequest {
-        code: "unsupported_provider",
-        message: "Caffold does not drive that agent.".into(),
-    })?;
+    let provider = requested_provider(Some(name))?;
     let task = task_for_agent(&state, provider, query.task_id).await?;
     let model = query
         .model
@@ -86,10 +113,17 @@ pub(super) async fn agent_permissions(
 ///
 /// Every agent is asked at once and only about its executable, because the
 /// menu-bar app asks again each time its menu opens.
-pub(super) async fn agent_installations(
-    State(state): State<TaskState>,
-) -> Json<AgentInstallationsPayload> {
+async fn agent_installations(State(state): State<TaskState>) -> Json<AgentInstallationsPayload> {
     Json(state.task_runtime.agent_installations().await)
+}
+
+fn requested_provider(name: Option<&str>) -> Result<TaskProvider, ApiError> {
+    name.map(str::trim)
+        .and_then(TaskProvider::from_name)
+        .ok_or_else(|| ApiError::BadRequest {
+            code: "unsupported_provider",
+            message: "Caffold does not drive that agent.".into(),
+        })
 }
 
 // The picker asks every agent from the same Task. Handoff candidates
@@ -202,8 +236,14 @@ mod tests {
         assert_eq!(codex[0].model.model, "gpt-5.6-sol");
         assert_eq!(codex[0].model.display_name, "GPT-5.6-Sol");
         assert!(codex[0].model.is_default);
-        assert!(codex[0].model.efforts.contains(&"xhigh".to_string()));
-        assert_eq!(codex[0].model.default_effort.as_deref(), Some("low"));
+        assert!(
+            codex[0]
+                .model
+                .reasoning
+                .efforts()
+                .contains(&"xhigh".to_string())
+        );
+        assert_eq!(codex[0].model.reasoning.default_effort(), Some("low"));
         assert_eq!(
             codex[0]
                 .model
@@ -214,6 +254,37 @@ mod tests {
             ["priority", "ultrafast"],
             "a model's faster tiers arrive under Codex's own names, in its order"
         );
+    }
+
+    #[tokio::test]
+    async fn selected_efforts_use_the_same_models_and_validate_the_task_first() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
+        let query = |task_id| {
+            Query(AgentEffortsQuery {
+                provider: Some("codex".into()),
+                model: Some("gpt-5.6-sol".into()),
+                task_id,
+            })
+        };
+
+        let unknown = agent_efforts(State(state.clone()), query(Some("missing".into()))).await;
+        assert!(matches!(
+            unknown,
+            Err(ApiError::BadRequest {
+                code: "invalid_agent_task",
+                ..
+            })
+        ));
+
+        let Json(reasoning) = agent_efforts(State(state), query(None)).await.unwrap();
+        assert_eq!(reasoning.default_effort(), Some("low"));
+        assert!(reasoning.efforts().contains(&"xhigh".to_string()));
     }
 
     #[tokio::test]

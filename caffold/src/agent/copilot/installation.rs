@@ -4,7 +4,7 @@ mod quota;
 
 use super::connect;
 use crate::agent::{
-    driver::{AgentInstallation, ModelOption},
+    driver::{AgentInstallation, ModelOption, ModelReasoning},
     runner::RunnerStatus,
 };
 use copilot_sdk::{Client, Model, rpc::ModelPolicyState};
@@ -184,8 +184,10 @@ pub(super) fn model_option(model: Model) -> Option<ModelOption> {
         description: model
             .warning_text
             .and_then(|warning| warning.data_retention),
-        default_effort: model.default_reasoning_effort,
-        efforts: model.supported_reasoning_efforts.unwrap_or_default(),
+        reasoning: ModelReasoning::known(
+            model.supported_reasoning_efforts.unwrap_or_default(),
+            model.default_reasoning_effort,
+        ),
         speeds: Vec::new(),
         supports_auto_mode: false,
     })

@@ -144,7 +144,7 @@ impl SettingsChange {
                     effort: if same {
                         current.effort.clone()
                     } else {
-                        chosen.default_effort
+                        chosen.reasoning.default_effort
                     },
                     speed: if same {
                         current.speed.clone()
@@ -153,7 +153,7 @@ impl SettingsChange {
                     },
                 })
             }
-            Self::Effort(ReasoningEffort(effort)) if chosen.efforts.contains(&effort) => {
+            Self::Effort(ReasoningEffort(effort)) if chosen.reasoning.efforts.contains(&effort) => {
                 Ok(Setting::Effort(effort))
             }
             Self::Speed(Speed(speed))
@@ -210,6 +210,7 @@ fn choice<'de, D: Deserializer<'de>>(input: D) -> Result<String, D::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::driver::ModelReasoning;
     use crate::agent::driver::SpeedOption;
     use serde_json::{from_value, json};
 
@@ -245,8 +246,7 @@ mod tests {
             display_name: "New".into(),
             description: None,
             is_default: false,
-            default_effort: None,
-            efforts: vec![],
+            reasoning: ModelReasoning::unsupported(),
             speeds: vec![],
             supports_auto_mode: false,
         };
@@ -313,8 +313,7 @@ mod tests {
             display_name: "Chosen".into(),
             description: None,
             is_default: true,
-            default_effort: Some("low".into()),
-            efforts: vec!["low".into(), "high".into()],
+            reasoning: ModelReasoning::known(vec!["low".into(), "high".into()], Some("low".into())),
             speeds: vec![SpeedOption {
                 id: "fast".into(),
                 name: "Fast".into(),

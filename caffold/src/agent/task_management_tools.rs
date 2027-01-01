@@ -204,7 +204,7 @@ const SPECS: &[Spec] = &[
     Spec {
         tool: Tool::ListAgentOptions,
         name: "list_agent_options",
-        description: "List agent installations with no arguments. Pass a provider or target to read models, efforts, speeds and permissionModes. Use sectionId before creating a Task, or taskId for an existing Task. Otherwise permissions use the caller's workspace. An optional model selects its permission modes. Each option gives the mode ID to send as permissionMode, its label and availability.",
+        description: "List agent installations with no arguments. Pass a provider or target to read models, efforts, speeds and permissionModes. Use sectionId before creating a Task, or taskId for an existing Task. Otherwise permissions use the caller's workspace. An optional model selects its permission modes and resolves deferred effortStatus for that model. Other deferred models need a separate call with their model ID. Check effortsUnavailable on lookup failure. Each option gives the mode ID to send as permissionMode, its label and availability.",
         required: &[],
         optional: &["provider", "model", "sectionId", "taskId"],
     },

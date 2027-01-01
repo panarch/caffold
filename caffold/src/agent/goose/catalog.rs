@@ -6,7 +6,7 @@ use super::{
     protocol::ConfigOption,
     settings::{effort, native, unavailable},
 };
-use futures_util::{StreamExt, stream};
+use crate::agent::driver::ModelReasoning;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -16,7 +16,6 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::Path,
     sync::Arc,
-    time::Duration,
 };
 use tokio::sync::OnceCell;
 use uuid::Uuid;
@@ -216,113 +215,169 @@ impl GooseClient {
     ) -> Result<Vec<ModelOption>, GooseError> {
         let catalog = self.catalog().await?;
         let visible = self.visible().await?;
-        let (current, options, saved_effort) = if let Some(task) = task {
-            match self.current(task).await {
-                Ok(session) => {
-                    let options = session.options().await;
-                    (Some(Selection::current(&options)?), options, None)
-                }
-                Err(_) => {
-                    let saved = self.read_snapshot(task, None, 1).await?;
-                    (Some(saved.selection), vec![], saved.effort)
-                }
+        let current = self.picker_choice(task).await?;
+
+        Ok(catalog.models(&visible, current.as_ref()))
+    }
+
+    /// Only the selected entry may open an isolated session. The active Task
+    /// and its saved level never write to another Task's shared inventory.
+    pub(in crate::agent) async fn model_reasoning(
+        &self,
+        task: Option<&str>,
+        key: &str,
+    ) -> Result<ModelReasoning, GooseError> {
+        let pair = Selection::parse(key)?;
+        let catalog = self.catalog().await?;
+        let current = self.picker_choice(task).await?.filter(|c| c.pair == pair);
+        let model = catalog.model(&pair).ok_or_else(unavailable)?;
+
+        if current.is_none()
+            && matches!(
+                catalog.display(&pair, &self.visible().await?),
+                Display::Hidden
+            )
+        {
+            return Err(unavailable());
+        }
+
+        let selected = current.as_ref().map(|choice| &choice.reasoning);
+        if let Some(TaskReasoning::Live(answer)) = selected {
+            return Ok(answer.clone());
+        }
+
+        let answer = model
+            .effort
+            .get_or_try_init(|| self.candidate_effort(&pair, catalog.preference.as_deref()))
+            .await?;
+
+        Ok(reasoning(answer.as_ref(), selected))
+    }
+
+    async fn picker_choice(&self, task: Option<&str>) -> Result<Option<PickerChoice>, GooseError> {
+        let Some(task) = task else {
+            return Ok(None);
+        };
+
+        let choice = if let Ok(session) = self.current(task).await {
+            let options = session.options().await;
+            PickerChoice {
+                pair: Selection::current(&options)?,
+                reasoning: TaskReasoning::Live(reasoning(effort(&options), None)),
             }
         } else {
-            (None, vec![], None)
+            let snapshot = self.read_snapshot(task, None, 1).await?;
+            PickerChoice {
+                pair: snapshot.selection,
+                reasoning: TaskReasoning::Saved(snapshot.effort),
+            }
         };
+
+        Ok(Some(choice))
+    }
+}
+
+struct PickerChoice {
+    pair: Selection,
+    reasoning: TaskReasoning,
+}
+
+enum TaskReasoning {
+    Live(ModelReasoning),
+    Saved(Option<String>),
+}
+
+impl Catalog {
+    fn models(
+        &self,
+        visible: &BTreeSet<Selection>,
+        current: Option<&PickerChoice>,
+    ) -> Vec<ModelOption> {
         let mut models = vec![];
-        let mut lookups = vec![];
-        let preference = catalog.preference.as_deref();
-        for p in &catalog.providers {
+
+        for provider in &self.providers {
             let mut unique = BTreeSet::new();
-            let duplicates = p
+            let duplicates = provider
                 .models
                 .iter()
                 .filter_map(|m| (!unique.insert(&m.name)).then_some(&m.name))
                 .collect::<BTreeSet<_>>();
-            for m in &p.models {
-                let Ok(pair) = Selection::new(p.provider_id.clone(), m.id.clone()) else {
+
+            for model in &provider.models {
+                let Ok(pair) = Selection::new(provider.provider_id.clone(), model.id.clone())
+                else {
                     continue;
                 };
-                let active = current.as_ref() == Some(&pair);
-                let visibility = catalog.display(&pair, &visible);
-                if !active && matches!(visibility, Display::Hidden) {
+                let active = current.filter(|choice| choice.pair == pair);
+                let visibility = self.display(&pair, visible);
+                if active.is_none() && matches!(visibility, Display::Hidden) {
                     continue;
                 }
-                let mut model = ModelOption {
+
+                let display_name = if duplicates.contains(&model.name) {
+                    format!("{} · {} ({})", provider.provider_name, model.name, model.id)
+                } else {
+                    format!("{} · {}", provider.provider_name, model.name)
+                };
+
+                models.push(ModelOption {
                     model: pair.key(),
-                    display_name: if duplicates.contains(&m.name) {
-                        format!("{} · {} ({})", p.provider_name, m.name, m.id)
-                    } else {
-                        format!("{} · {}", p.provider_name, m.name)
-                    },
-                    description: Some(m.id.clone()),
+                    display_name,
+                    description: Some(model.id.clone()),
                     is_default: matches!(visibility, Display::Default),
-                    default_effort: None,
-                    efforts: vec![],
+                    reasoning: model.known_reasoning(active.map(|choice| &choice.reasoning)),
                     speeds: vec![],
                     supports_auto_mode: false,
-                };
-                if active && !options.is_empty() {
-                    apply_effort(&mut model, effort(&options));
-                } else if let Some(known) = m.effort.get() {
-                    apply_effort(&mut model, known.as_ref());
-                } else {
-                    let index = models.len();
-                    lookups.push(async move {
-                        let answer = m
-                            .effort
-                            .get_or_try_init(|| self.candidate_effort(&pair, preference))
-                            .await;
-                        (index, answer)
-                    });
-                }
-                models.push(model);
+                });
             }
         }
-        // Bound both the number of temporary children and total menu latency.
-        // A slow or unsupported candidate must not hide the other models.
-        let _ = tokio::time::timeout(Duration::from_secs(3), async {
-            let mut pending = stream::iter(lookups).buffer_unordered(4);
-            while let Some((index, answer)) = pending.next().await {
-                if let Ok(option) = answer {
-                    apply_effort(&mut models[index], option.as_ref());
-                }
-            }
-        })
-        .await;
-        // A stopped Task's choice belongs to this menu only, never to the shared catalog.
-        if let (Some(selection), Some(level)) = (&current, saved_effort) {
-            let key = selection.key();
-            if let Some(model) = models.iter_mut().find(|m| m.model == key)
-                && model.efforts.contains(&level)
-            {
-                model.default_effort = Some(level);
-            }
-        }
-        if let Some(current) = current
-            && !catalog.contains(&current)
+
+        if let Some(choice) = current
+            && !self.contains(&choice.pair)
         {
+            let pair = &choice.pair;
             models.push(ModelOption {
-                model: current.key(),
-                display_name: format!("{} · {} (unavailable)", current.provider, current.model),
+                model: pair.key(),
+                display_name: format!("{} · {} (unavailable)", pair.provider, pair.model),
                 description: Some(unavailable().to_string()),
                 is_default: false,
-                default_effort: None,
-                efforts: vec![],
+                // An absent pair cannot confirm that there is no adjustment.
+                // Keep submission pending until it returns or the user switches.
+                reasoning: ModelReasoning::deferred(),
                 speeds: vec![],
                 supports_auto_mode: false,
             });
         }
-        Ok(models)
+
+        models
     }
 }
 
-fn apply_effort(model: &mut ModelOption, option: Option<&ConfigOption>) {
-    if let Some(option) = option {
-        model.default_effort = Some(option.current_value.clone());
-        model.efforts = option.options.iter().map(|v| v.value.clone()).collect();
+impl Model {
+    fn known_reasoning(&self, current: Option<&TaskReasoning>) -> ModelReasoning {
+        if let Some(TaskReasoning::Live(live)) = current {
+            return live.clone();
+        }
+
+        match self.effort.get() {
+            Some(answer) => reasoning(answer.as_ref(), current),
+            None => ModelReasoning::deferred(),
+        }
     }
+}
+
+fn reasoning(option: Option<&ConfigOption>, current: Option<&TaskReasoning>) -> ModelReasoning {
+    let Some(option) = option else {
+        return ModelReasoning::unsupported();
+    };
+
+    let levels: Vec<_> = option.options.iter().map(|v| v.value.clone()).collect();
+    let selected = match current {
+        Some(TaskReasoning::Saved(Some(saved))) if levels.contains(saved) => saved,
+        _ => &option.current_value,
+    };
+
+    ModelReasoning::known(levels, Some(selected.clone()))
 }
 
 impl Provider {
@@ -449,9 +504,15 @@ impl Catalog {
     }
 
     pub(super) fn contains(&self, selection: &Selection) -> bool {
-        self.providers.iter().any(|p| {
-            p.provider_id == selection.provider && p.models.iter().any(|m| m.id == selection.model)
-        })
+        self.model(selection).is_some()
+    }
+
+    fn model(&self, selection: &Selection) -> Option<&Model> {
+        self.providers
+            .iter()
+            .filter(|provider| provider.provider_id == selection.provider)
+            .flat_map(|provider| &provider.models)
+            .find(|model| model.id == selection.model)
     }
 
     fn display(&self, pair: &Selection, visible: &BTreeSet<Selection>) -> Display {
@@ -580,6 +641,32 @@ mod tests {
             key: pair(id).key(),
             visible: true,
         }
+    }
+
+    #[test]
+    fn listing_models_reads_only_completed_observations() {
+        let catalog = fixture();
+        let visible = BTreeSet::from([pair("b"), pair("c")]);
+        let models = catalog.models(&visible, None);
+        assert_eq!(models.len(), 3);
+        assert!(models.iter().all(|model| model.reasoning.is_deferred()));
+
+        let a = catalog.model(&pair("a")).unwrap();
+        let b = catalog.model(&pair("b")).unwrap();
+        assert!(a.effort.get().is_none());
+        b.effort.set(None).unwrap();
+
+        let live = PickerChoice {
+            pair: pair("b"),
+            reasoning: TaskReasoning::Live(ModelReasoning::known(vec!["high".into()], None)),
+        };
+        let current = catalog.models(&visible, Some(&live));
+        assert_eq!(current[1].reasoning.efforts(), ["high"]);
+
+        let shared = catalog.models(&visible, None);
+        assert_eq!(shared[1].reasoning, ModelReasoning::unsupported());
+        assert!(shared[0].reasoning.is_deferred());
+        assert!(shared[2].reasoning.is_deferred());
     }
 
     #[tokio::test]
