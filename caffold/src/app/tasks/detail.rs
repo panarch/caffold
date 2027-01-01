@@ -626,7 +626,15 @@ impl DetailContext {
             self.project_managed_worktree_cwd(conversation)?
         };
 
-        let pending_approvals = self.runtime.approval_events(&task_id).await;
+        let (pending_approvals, status) = self
+            .runtime
+            .approval_detail(&task_id, conversation.status)
+            .await;
+        let conversation = Conversation {
+            status,
+            ..conversation
+        };
+
         // Only a genuinely empty current snapshot can clear the whole history.
         let empty_current = !older_page && supplemental.is_empty() && pending_approvals.is_empty();
         let owned_extent =

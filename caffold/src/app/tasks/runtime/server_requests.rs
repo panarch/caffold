@@ -12,11 +12,12 @@ use crate::agent::codex::{CodexApproval, CodexThreadClient};
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 use crate::agent::{
     ApprovalDecision, ApprovalOutcome, ApprovalRequest, SessionEvent, SessionEventKind,
-    ThreadStatus, TurnStatus,
+    ThreadActiveFlag, ThreadStatus, TurnStatus,
 };
 use crate::app::decision_model::{
     Judgement, RequestedAccess, ReviewedPrompt, ReviewedRequest, ReviewedTool,
 };
+use crate::app::tasks::active_list::{ActiveTask, ActiveTaskRuntimeSnapshot};
 use crate::app::tasks::events::{
     TaskEventPosition, TaskEventRecord, approval_requested_event, approval_resolved_event, now_ms,
 };
@@ -175,6 +176,32 @@ fn reviewed_request(
 }
 
 impl TaskRuntime {
+    /// The initial list comes directly from agents. Read approvals once for the batch.
+    pub(in crate::app::tasks) async fn task_list_snapshot(
+        &self,
+        observed: ActiveTaskRuntimeSnapshot,
+    ) -> ActiveTaskRuntimeSnapshot {
+        if !observed
+            .tasks
+            .iter()
+            .any(|task| waiting_on_approval(&task.thread_status))
+        {
+            return observed;
+        }
+
+        let approvals = self.approvals.lock().await;
+        let tasks = observed
+            .tasks
+            .into_iter()
+            .map(|task| ActiveTask {
+                thread_status: display_status(task.thread_status, &task.task_id, &approvals),
+                ..task
+            })
+            .collect();
+
+        ActiveTaskRuntimeSnapshot { tasks }
+    }
+
     pub(in crate::app::tasks) async fn has_approval(&self, task: &str) -> bool {
         self.approvals
             .lock()
@@ -183,16 +210,29 @@ impl TaskRuntime {
             .any(|pending| pending.thread_id == task)
     }
 
-    pub(in crate::app::tasks) async fn approval_events(
+    pub(in crate::app::tasks) async fn task_status(
         &self,
         thread_id: &str,
-    ) -> Vec<TaskEventRecord> {
-        self.approvals
-            .lock()
-            .await
-            .iter()
-            .filter(|(_, pending)| pending.thread_id == thread_id && pending.shown)
-            .map(|(_, pending)| {
+        status: ThreadStatus,
+    ) -> ThreadStatus {
+        if !waiting_on_approval(&status) {
+            return status;
+        }
+
+        let approvals = self.approvals.lock().await;
+        display_status(status, thread_id, &approvals)
+    }
+
+    pub(in crate::app::tasks) async fn approval_detail(
+        &self,
+        thread_id: &str,
+        status: ThreadStatus,
+    ) -> (Vec<TaskEventRecord>, ThreadStatus) {
+        let approvals = self.approvals.lock().await;
+        let events = approvals
+            .values()
+            .filter(|pending| pending.thread_id == thread_id && pending.shown)
+            .map(|pending| {
                 let mut event = approval_requested_event(
                     &pending.thread_id,
                     &pending.request,
@@ -202,7 +242,9 @@ impl TaskRuntime {
                 event.position = pending.position;
                 event
             })
-            .collect()
+            .collect();
+
+        (events, display_status(status, thread_id, &approvals))
     }
 
     pub(in crate::app::tasks) async fn resolve_approval(
@@ -262,6 +304,8 @@ impl TaskRuntime {
         pending: PendingApproval,
         decision: ApprovalDecision,
     ) -> Result<(), ApprovalResolveError> {
+        self.announce_local_change(&pending.thread_id).await;
+
         let approval_id = pending.request.id.clone();
         let mut result = self
             .send_decision(&agent, &pending, decision, ApprovalSource::Human)
@@ -280,10 +324,14 @@ impl TaskRuntime {
                 }
                 (Err(ApprovalResolveError::Unconfirmed(_)), _) => {
                     current.phase = ApprovalPhase::Pending;
+                    drop(approvals);
+
+                    self.announce_local_change(&pending.thread_id).await;
                     return result;
                 }
                 (Err(_), _) => ApprovalOutcome::Unavailable,
             };
+
             approvals.remove(&approval_id);
             self.events.publish_local(approval_resolved_event(
                 &pending.thread_id,
@@ -680,6 +728,10 @@ impl TaskRuntime {
         let thread_id = pending.thread_id.clone();
         self.events.broadcast(event);
         drop(approvals);
+
+        // Handing off to a person need not change the provider's status.
+        self.announce_local_change(&thread_id).await;
+
         if !self.calls.in_call(&thread_id).await {
             self.check_call_approvals().await;
         }
@@ -723,6 +775,7 @@ impl TaskRuntime {
                 withdrawn_approval_outcome(pending, event).map(|outcome| (id.clone(), outcome))
             })
             .collect::<Vec<_>>();
+
         for (id, outcome) in withdrawn {
             if let Some(pending) = approvals.remove(&id) {
                 if matches!(pending.asked_by, AskedBy::Codex { .. })
@@ -732,7 +785,17 @@ impl TaskRuntime {
                 {
                     connection.client.forget_approval(&id).await;
                 }
+
                 self.retire_without_asking(&pending, outcome);
+
+                // An external answer names one request and carries no thread status.
+                if outcome == ApprovalOutcome::AnsweredElsewhere
+                    && pending.phase == ApprovalPhase::Pending
+                {
+                    drop(approvals);
+                    self.announce_local_change(&event.thread_id).await;
+                    return;
+                }
             }
         }
     }
@@ -848,6 +911,34 @@ impl TaskRuntime {
     }
 }
 
+fn waiting_on_approval(status: &ThreadStatus) -> bool {
+    matches!(status, ThreadStatus::Active { active_flags }
+        if active_flags.contains(&ThreadActiveFlag::WaitingOnApproval))
+}
+
+/// An agent can be waiting on Caffold before a person has anything to answer.
+fn display_status(
+    status: ThreadStatus,
+    thread_id: &str,
+    approvals: &HashMap<String, PendingApproval>,
+) -> ThreadStatus {
+    let ThreadStatus::Active { active_flags } = status else {
+        return status;
+    };
+
+    ThreadStatus::Active {
+        active_flags: active_flags
+            .into_iter()
+            .filter(|flag| {
+                *flag != ThreadActiveFlag::WaitingOnApproval
+                    || approvals.values().any(|pending| {
+                        pending.thread_id == thread_id && pending.phase == ApprovalPhase::Pending
+                    })
+            })
+            .collect(),
+    }
+}
+
 /// Why an approval stopped being answerable, when nobody answered it here.
 ///
 /// The agent answering the request itself and the turn moving on are different
@@ -913,6 +1004,17 @@ mod tests {
     };
     use crate::fs::RootedFs;
     use crate::task_store::{ManagedTask, PushSubscriptionInput, RunBy, TaskStore};
+
+    impl TaskRuntime {
+        pub(in crate::app::tasks) async fn approval_events(
+            &self,
+            thread_id: &str,
+        ) -> Vec<TaskEventRecord> {
+            self.approval_detail(thread_id, ThreadStatus::NotLoaded)
+                .await
+                .0
+        }
+    }
 
     fn permission_approval_request(request_id: i64) -> CodexServerRequest {
         codex::decode_server_request(
@@ -1389,6 +1491,197 @@ mod tests {
             assert_eq!(call_refusal(&request), None);
             request.requires_human = false;
         }
+    }
+
+    #[tokio::test]
+    async fn a_review_does_not_hide_another_approval_or_a_user_input_request() {
+        use ThreadActiveFlag::{WaitingOnApproval, WaitingOnUserInput};
+
+        let runtime = runtime_with_events(TaskEvents::default());
+        runtime
+            .record_pending_approval("thread_1", command_request("1"), now_ms(), AskedBy::Claude)
+            .await;
+        settled(&runtime).await;
+
+        let mut approvals = runtime.approvals.lock().await;
+        runtime.stage_approval(
+            &mut approvals,
+            "thread_1",
+            command_request("2"),
+            now_ms(),
+            AskedBy::Claude,
+        );
+        drop(approvals);
+
+        let both = ThreadStatus::Active {
+            active_flags: vec![WaitingOnUserInput, WaitingOnApproval],
+        };
+        let input = ThreadStatus::Active {
+            active_flags: vec![WaitingOnUserInput],
+        };
+
+        assert_eq!(runtime.task_status("thread_1", both.clone()).await, both);
+        assert_eq!(
+            runtime.task_status("another_task", both.clone()).await,
+            input
+        );
+
+        runtime
+            .end_provider_approval(
+                AskedBy::Claude,
+                "thread_1",
+                "1",
+                ApprovalOutcome::AnsweredElsewhere,
+            )
+            .await;
+
+        assert_eq!(runtime.task_status("thread_1", both).await, input);
+    }
+
+    #[tokio::test]
+    async fn automatic_approval_keeps_the_task_running() {
+        check_review_status(0.01, false).await;
+    }
+
+    #[tokio::test]
+    async fn handing_approval_to_a_person_updates_the_list_and_detail_without_an_agent_event() {
+        check_review_status(0.9, true).await;
+    }
+
+    async fn check_review_status(concern: f64, ask_person: bool) {
+        use crate::app::tasks::{
+            live::TaskLiveSource,
+            test_support::{task_state_with_reviewer, task_thread_list},
+        };
+        use futures_util::StreamExt;
+        use std::time::Duration;
+        use tokio::{sync::Notify, time::timeout};
+
+        let root = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Notify::new());
+        let (base, asked) = jev_response(concern, Some(gate.clone())).await;
+        let reviewer =
+            decision_model::test_reviewer(root.path(), base, "ts-test-key", "Run tests.");
+
+        let id = "thread_1";
+        let list = task_thread_list(id, root.path());
+        let waiting = json!({"type":"active", "activeFlags":["waitingOnApproval"]});
+        let working = json!({"type":"active", "activeFlags":[]});
+        let mut during = list.clone();
+        during["data"][0]["status"] = waiting.clone();
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/list", list),
+            MockCodexResponse::ok("thread/list", during.clone()),
+            MockCodexResponse::ok("thread/list", during),
+        ]);
+
+        let (state, _) = task_state_with_reviewer(
+            RootedFs::new(root.path()).unwrap(),
+            client.clone(),
+            Some(reviewer),
+        )
+        .await;
+
+        let mut task = ManagedTask::new(id, RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.into());
+        state.task_store.claim(task, now_ms()).unwrap();
+        let runtime = &state.task_runtime;
+        runtime.spawn_test_bridge(client.clone(), 1);
+
+        let limit = Duration::from_secs(2);
+        let source = TaskLiveSource::new(&state);
+        let mut rows = source.task_list().await.unwrap();
+        let reopened_status = || async {
+            let mut stream = source.task_list().await.unwrap();
+            json!(stream.next().await.unwrap())["payload"]["tasks"][0]["threadStatus"].clone()
+        };
+
+        let initial = rows.next().await.unwrap();
+        assert_eq!(
+            json!(initial)["payload"]["tasks"][0]["threadStatus"]["type"],
+            "idle"
+        );
+
+        // The native wait can reach an open list before the request itself.
+        client.mock_publish_event(codex::CodexRuntimeEvent::Notification(
+            codex::decode_notification(
+                "thread/status/changed",
+                json!({"threadId": id, "status": waiting}),
+            )
+            .unwrap(),
+        ));
+
+        let row = timeout(limit, rows.next()).await.unwrap().unwrap();
+        assert_eq!(json!(row)["payload"]["task"]["threadStatus"], working);
+
+        let mut updates = state.task_sync.subscribe_updates();
+        let mut events = state.task_events.subscribe();
+        runtime
+            .handle_codex_request(&client, 1, command_approval_request(42))
+            .await;
+
+        timeout(limit, async {
+            while asked.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the reviewer received the request");
+
+        let (detail, _) = state.detail.cached(id).await.unwrap();
+        assert_eq!(json!(detail.task)["threadStatus"], working);
+        assert!(detail.pending_approvals.is_empty());
+
+        assert_eq!(reopened_status().await, working);
+
+        gate.notify_one();
+
+        if ask_person {
+            let update = timeout(limit, updates.recv()).await.unwrap().unwrap();
+            assert_eq!(json!(update.task())["threadStatus"], waiting);
+
+            let row = timeout(limit, rows.next()).await.unwrap().unwrap();
+            assert_eq!(json!(row)["payload"]["task"]["threadStatus"], waiting);
+
+            let (detail, _) = state.detail.cached(id).await.unwrap();
+            assert_eq!(json!(detail.task)["threadStatus"], waiting);
+            assert_eq!(detail.pending_approvals.len(), 1);
+            assert_eq!(reopened_status().await, waiting);
+
+            let agent = runtime.task_agent(id).await.unwrap();
+            runtime
+                .resolve_approval(&agent, id, "42", ApprovalDecision::Deny)
+                .await
+                .unwrap();
+
+            let cleared = timeout(limit, updates.recv()).await.unwrap().unwrap();
+            assert!(cleared.revision() > update.revision());
+            assert_eq!(json!(cleared.task())["threadStatus"], working);
+        }
+
+        let requested = timeout(limit, events.recv()).await.unwrap().unwrap().event;
+        let resolved = timeout(limit, events.recv()).await.unwrap().unwrap().event;
+
+        assert_eq!(requested.event_type, "approval_requested");
+        assert_eq!(resolved.event_type, "approval_resolved");
+        assert_eq!(
+            resolved.payload.unwrap()["outcome"],
+            if ask_person { "deny" } else { "allow" }
+        );
+
+        let (detail, _) = state.detail.cached(id).await.unwrap();
+        assert_eq!(json!(detail.task)["threadStatus"], working);
+        assert!(detail.pending_approvals.is_empty());
+
+        let native = state
+            .task_sessions
+            .snapshot(id)
+            .await
+            .unwrap()
+            .conversation
+            .unwrap();
+        assert_eq!(json!(native.status), waiting);
     }
 
     #[tokio::test]
@@ -2700,10 +2993,30 @@ mod tests {
 
     #[tokio::test]
     async fn an_approval_codex_answered_itself_is_withdrawn_once() {
+        use crate::agent::{Conversation, codex::CodexThread};
+        use crate::app::tasks::test_support::task_thread_list;
+        use std::path::Path;
+
         let events = TaskEvents::default();
         let runtime = runtime_with_events(events.clone());
+
+        let mut thread = task_thread_list("thread_1", Path::new("."))["data"][0].clone();
+        thread["status"] = json!({"type":"active", "activeFlags":["waitingOnApproval"]});
+        let thread: CodexThread = serde_json::from_value(thread).unwrap();
+
+        runtime
+            .sessions
+            .track_listed_codex_thread(1, "thread_1")
+            .await;
+        runtime
+            .sessions
+            .observe_listed_thread_metadata(1, Conversation::from(&thread))
+            .await;
+
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, permission_approval_request(45)).await;
+        let signals = runtime.subscribe();
+
         let resolved = codex::decode_notification(
             "serverRequest/resolved",
             json!({ "threadId": "thread_1", "requestId": 45 }),
@@ -2719,10 +3032,17 @@ mod tests {
             session_events(&resolved, &client).await.pop().is_none(),
             "the same resolution has nothing left to withdraw"
         );
+
         runtime.withdraw_unanswerable_approvals(1, &answered).await;
         runtime.withdraw_unanswerable_approvals(1, &answered).await;
 
+        assert_eq!(
+            signals.len(),
+            1,
+            "the list must clear the badge even without a status change"
+        );
         assert!(runtime.approval_events("thread_1").await.is_empty());
+
         let task_events = events.for_thread("thread_1");
         assert_eq!(task_events.len(), 2);
         assert_eq!(task_events[1].event_type, "approval_resolved");

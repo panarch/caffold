@@ -589,12 +589,17 @@ same structured shape:
   transport fails, Detail may use one REST fallback to provide readable content
   while reporting that live updates are unavailable.
 
-An active Codex Task's list and header badges use only `threadStatus`: Codex reports
-no background work, so its `backgroundWork` is always false. Within active
-flags, `waitingOnApproval` takes display precedence over `waitingOnUserInput`,
-while the original flag array remains unchanged. Turn completion, failure, and
-interruption are rendered inside that conversation turn rather than replacing
-the thread badge. Item changes and diff reports advance the in-memory session
+An active Codex Task's list and header badges use only `threadStatus`. Codex
+reports no background work, so its `backgroundWork` is always false. The Task
+list and detail keep `waitingOnApproval` only while a person can answer at
+least one approval for that Task. A handoff to a person refreshes the badge
+even if Codex sends no further status change. During automatic review the badge
+shows the Task as running unless another request needs attention. The
+`waitingOnUserInput` flag stays intact. When both flags are present, the
+badge shows the approval request.
+
+Turn completion, failure, and interruption appear inside that conversation
+turn. Item changes and diff reports advance the in-memory session
 revision and may enter the common projection as `task-event` deltas without
 materializing a full Task Detail snapshot. Thread status, activity, title,
 settings, and context changes publish a `task-state` without events, while the
@@ -940,10 +945,10 @@ cwd/worktree/repository data. They omit `threadStatus`, `backgroundWork`,
 Claude archive resolution follows the transcript boundary in
 [Agent Runtimes](agent-runtimes.md#claude-lifecycle).
 
-Thread state comes only from app-server `Thread.status` snapshots and
-`thread/status/changed`. `Turn.status` remains turn-local conversation state;
-turn notifications, approval requests, browser events, and active-turn pointers
-do not rewrite the thread badge. Browser reconnect and visibility resume follow
+The session keeps the native thread state from app-server `Thread.status`
+snapshots and `thread/status/changed`. `Turn.status` remains local to the turn.
+[Browser status projection](#browser-status-projection) determines which
+active flags reach the Task badge. Browser reconnect and visibility resume follow
 the detail acquisition contract above.
 
 The local tables own managed membership and the stable navigator projection,

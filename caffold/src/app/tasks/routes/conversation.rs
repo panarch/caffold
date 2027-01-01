@@ -90,15 +90,26 @@ pub(super) async fn mark_task_seen(
 
     task.bot_id = bots::bot_id(&state.task_store, &task_id).await?;
     apply_managed_task_metadata(&mut task, &managed);
+
+    let task = TaskRecord {
+        thread_status: state
+            .task_runtime
+            .task_status(&task_id, task.thread_status)
+            .await,
+        ..task
+    };
+
     if task.bot_id.is_some() {
         state.task_list_events.refresh_bots();
     } else {
         notify_task_updated(&state, ActiveTask::of(&task, worktree));
     }
+
     state
         .detail
         .publish_local_change(&task_id, "task-seen")
         .await;
+
     Ok(Json(task))
 }
 
@@ -698,6 +709,38 @@ mod tests {
         assert_eq!(task.task_id, thread_id);
         assert!(!task.unseen);
         assert!(task.worktree);
+    }
+
+    #[tokio::test]
+    async fn marking_a_task_seen_does_not_expose_an_agent_wait_to_the_list() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "seen-during-review";
+        let mut thread = task_thread_list(id, root.path())["data"][0].clone();
+        thread["status"] = json!({"type": "active", "activeFlags": ["waitingOnApproval"]});
+
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/read",
+            json!({ "thread": thread }),
+        )]);
+
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_test_thread(&state, id, root.path()).await;
+        state.task_store.update_completed_at(id, 9_000).unwrap();
+        let (_, mut updates) = state.task_list_events.subscribe();
+
+        let Json(task) = mark_task_seen(State(state), AxumPath(id.to_owned()))
+            .await
+            .unwrap();
+
+        let TaskListUpdate::Task(row) = updates.try_recv().unwrap() else {
+            panic!("the seen Task updates its list row");
+        };
+
+        let running = ThreadStatus::Active {
+            active_flags: vec![],
+        };
+        assert_eq!(row.thread_status, running);
+        assert_eq!(task.thread_status, running);
     }
 
     #[tokio::test]
