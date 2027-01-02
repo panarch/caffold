@@ -679,10 +679,10 @@ directory; that directory and its layout are described in
 
 ## Worktree Deletion
 
-Caffold removes a worktree only through explicit archive or verified broken-Task deletion, and only
-when a matching `managed_worktrees` ownership record proves that Caffold created
-the UUID-derived path. The live Git common directory, branch, managed root, and
-clean state are revalidated before removal.
+Caffold requires a matching `managed_worktrees` record for the UUID path under
+the managed root. Ordinary Archive checks the live Git common directory,
+branch and clean state. [Broken Task deletion](worktree-lifecycle.md#broken-task-deletion)
+requires a verified diagnosis and confirmation for that worktree.
 
 Dirty managed worktrees block ordinary Archive. Explicit **Discard changes and
 archive** requires confirmation and rechecks UUID ownership and native closure;

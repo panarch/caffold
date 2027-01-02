@@ -248,6 +248,12 @@ administrative cleanup is best effort when the original repository is missing.
 A broken or unverifiable checkout stays in `removing`. Startup uses the same
 reconciliation; it does not automatically delete broken worktrees.
 
+If the Task membership update fails during ordinary Archive or Restore,
+Caffold tries to reverse the worktree transition made by that request. It
+reverses a provider archive only if it succeeded in the same request.
+At startup, a `restoring` checkout that fails repository or branch inspection
+stays in `restoring` without blocking other Tasks.
+
 ### Explicit Discard And Archive
 
 When ordinary Archive refuses a dirty or broken managed checkout, its error
@@ -292,8 +298,16 @@ healthy checkout's dirty protection, or apply to a changed or archived Task.
 Deletion closes the terminal, deletes the recorded agent's conversation,
 removes the owned UUID folder, and removes only Git administrative entries
 whose `gitdir` backlink names that slot's `.git`. It does not prune unrelated
-worktrees or remove branches. Task and worktree rows are deleted in one store
-transaction without requiring an anchor or a new persisted state. Grok retains
+worktrees or remove branches.
+
+If removing the confirmed checkout fails with a permission error, Caffold
+tries to add owner write access to its remaining nonempty directories where
+the OS denies writes, then retries removal once. It leaves the permissions
+of the managed root, regular files and symlink targets alone. A failure
+can leave added permissions in place and the conversation already deleted.
+
+Caffold deletes the Task and worktree rows in one store transaction without
+requiring an anchor or a new persisted state. Grok retains
 its existing native session references through local cleanup and the store
 commit so an interrupted cleanup can repeat native deletion, then drops the
 binding. Conversation, filesystem, and store failures are reported; they are
@@ -301,16 +315,6 @@ not treated as successful deletion. If unlinking a private provider reference
 fails after the store commit, Caffold logs that cleanup failure and still
 publishes the committed Task removal. The reference does not retain the
 deleted conversation or Caffold membership.
-
-If a later coordinated step fails, Caffold attempts the inverse worktree
-transition. It reverses the provider archive only when that provider operation
-actually succeeded in the same request, so a failed or unattempted provider
-operation is never treated as state that must be undone. This keeps the visible
-Task state and filesystem state aligned without guessing provider state.
-Interrupted transfer, `removing`, and `restoring` states are reconciled on
-startup from the ownership record and actual filesystem state. A mismatched or
-otherwise unsafe target remains in its persisted non-ready state without
-preventing unrelated Tasks or the Caffold server from starting.
 
 ## Reconnect A Moved Section Folder
 
