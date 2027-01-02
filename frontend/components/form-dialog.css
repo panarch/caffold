@@ -5,7 +5,8 @@
 /* The header and the buttons keep their place; a body longer than the
    window scrolls between them. */
 dialog {
-  width: min(30rem, calc(100vw - 2rem));
+  right: var(--screen-side-strip);
+  width: min(30rem, calc(var(--screen-content-width) - 2rem));
   max-width: none;
   max-height: min(46rem, calc(100dvh - 2rem));
   margin: auto;
@@ -89,7 +90,7 @@ footer {
    compact control and its padding. */
 :host([divided]) dialog {
   height: var(--form-dialog-height, fit-content);
-  width: min(34rem, calc(100vw - 2rem));
+  width: min(34rem, calc(var(--screen-content-width) - 2rem));
 }
 
 :host([divided]) header {
@@ -121,7 +122,7 @@ footer {
 @media (max-width: 520px) {
   dialog,
   :host([divided]) dialog {
-    width: calc(100vw - 1rem);
+    width: calc(var(--screen-content-width) - 1rem);
     max-height: calc(100dvh - 1rem);
   }
 

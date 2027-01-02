@@ -162,9 +162,9 @@ caffold-server-mark {
 .task-list-actions-popover {
   position: fixed;
   z-index: 8;
-  inset: auto;
+  inset: auto var(--screen-side-strip) auto 0;
   position-anchor: --task-list-actions-trigger;
-  position-area: block-end center;
+  position-area: block-end span-all;
   position-try-fallbacks: flip-block;
   width: max-content;
   margin: var(--interface-space-3) var(--interface-space-5);

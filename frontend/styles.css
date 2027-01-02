@@ -25,6 +25,13 @@
 }
 
 :root {
+  /* The strip a screen keeps at its right for the clock and the camera: an
+     iPhone Duo's, unless it is opened upright. index.html lets only a Duo's
+     page reach there, so elsewhere this is 0. What is placed against the
+     screen rather than the workspace, such as a dialog, keeps out of it. */
+  --screen-side-strip: env(safe-area-inset-right, 0px);
+  --screen-content-width: calc(100vw - var(--screen-side-strip));
+
   --interface-scale: 1;
   --interface-base-font-size: 16px;
   --interface-target-floor: 0px;
@@ -613,6 +620,13 @@ body {
   :root {
     --task-composer-prompt-padding-inline: 0.875rem;
   }
+}
+
+/* Registered as a length so a style query can compare it with 0. */
+@property --screen-side-strip {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
 /* How much room the floating conversation takes at the bottom of what scrolls

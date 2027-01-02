@@ -147,10 +147,10 @@
   position-area: block-start span-inline-end;
   position-try-fallbacks: flip-block;
   width: max-content;
-  max-width: min(42rem, calc(100vw - 1.5rem));
+  max-width: min(42rem, calc(var(--screen-content-width) - 1.5rem));
   max-height: min(75vh, 600px);
   margin-block: var(--interface-space-3);
-  margin-inline: 0 var(--interface-space-5);
+  margin-inline: 0 calc(var(--interface-space-5) + var(--screen-side-strip));
   padding: 0.75rem;
   overflow: auto;
   overscroll-behavior: contain;

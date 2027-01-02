@@ -25,7 +25,7 @@
   inset: auto;
   position-anchor: --bot-filter-trigger;
   position-area: block-end span-inline-start;
-  width: min(17.5rem, calc(100vw - 1.5rem));
+  width: min(17.5rem, calc(var(--screen-content-width) - 1.5rem));
   max-height: min(75vh, 32rem);
   margin: var(--interface-space-2) 0 0;
   padding: 0;

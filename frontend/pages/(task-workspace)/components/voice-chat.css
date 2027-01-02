@@ -81,7 +81,7 @@ footer {
 
 .info .status {
   flex: none;
-  max-width: 60vw;
+  max-width: calc(0.6 * var(--screen-content-width));
 }
 
 .elapsed {

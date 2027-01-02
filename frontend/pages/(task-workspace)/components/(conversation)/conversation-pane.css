@@ -18,7 +18,8 @@
 
 /* The conversation's text, the Current Plan strip, and the Composer's panel
    line up on one edge. The Task column sets that edge once from its own
-   width, and the three read it. */
+   width, and the three read it. Where the workspace's corners are the screen's
+   rounded ones, the strip and the panel stand further in than the text. */
 .task-conversation-pane > * {
   --task-detail-column-inset: 0.875rem;
 }
@@ -26,13 +27,13 @@
 @container task-conversation-pane (max-width: 860px) {
   .task-conversation-pane > * {
     --task-detail-column-inset: 0.625rem;
-    --task-follow-up-composer-gutter: 0.625rem;
+    --task-follow-up-composer-gutter: var(--task-workspace-floating-inset);
   }
 }
 
 @media (pointer: coarse) {
   .task-conversation-pane > * {
-    --task-follow-up-composer-gutter: 0.625rem;
+    --task-follow-up-composer-gutter: var(--task-workspace-floating-inset);
   }
 }
 

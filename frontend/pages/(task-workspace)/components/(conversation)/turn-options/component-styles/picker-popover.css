@@ -6,9 +6,14 @@
   inset: auto;
   position-try-fallbacks: flip-block, flip-inline;
   width: var(--picker-width, max-content);
-  max-width: min(var(--picker-max-width, 496px), calc(100vw - 2rem));
+  max-width: min(
+    var(--picker-max-width, 496px),
+    calc(var(--screen-content-width) - 2rem)
+  );
   max-height: min(608px, calc(100dvh - 1.125rem));
-  margin: var(--interface-space-4) var(--interface-space-5);
+  margin-block: var(--interface-space-4);
+  margin-left: var(--interface-space-5);
+  margin-right: calc(var(--interface-space-5) + var(--screen-side-strip));
   padding: 0.5rem;
   overflow: auto;
   border: 1px solid var(--raised-border);
@@ -28,7 +33,7 @@
     position-anchor: none;
     position-area: none;
     position-try-fallbacks: none;
-    inset: auto 0.625rem 0.625rem;
+    inset: auto calc(0.625rem + var(--screen-side-strip)) 0.625rem 0.625rem;
     width: var(--picker-width, auto);
     max-height: min(544px, calc(100dvh - 1.5rem));
     margin: 0 auto;
@@ -46,7 +51,7 @@
    what it holds keeps its place. */
 @media (max-width: 520px) and (orientation: portrait) {
   :scope {
-    inset: auto 0 0;
+    inset: auto var(--screen-side-strip) 0 0;
     justify-self: stretch;
     width: auto;
     max-width: none;

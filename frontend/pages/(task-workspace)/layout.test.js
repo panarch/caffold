@@ -115,12 +115,13 @@ test("composes the navigation pane resizer through its public scope", () => {
   assert.deepEqual(options.clipRoots, [owner, owner.masterDetail]);
 });
 
-test("declares navigation as an occluder of content without occluding its own actions", () => {
+test("declares navigation and its fade as occluders of content without occluding its own actions", () => {
   const navigationTarget = { id: "navigation" };
   const contentTarget = { id: "content" };
   const navigation = { getClientRects: () => [{}], actionHintScope: () => ({ targets: [navigationTarget] }) };
+  const navigationFade = {};
   const owner = {
-    hidden: false, mode: "tasks", masterPane: {}, navigation,
+    hidden: false, mode: "tasks", masterPane: {}, navigation, navigationFade,
     hints: { scope: () => ({ targets: [] }) },
     voiceChat: { actionHintScope: () => null },
     tasksPage: { actionHintScope: () => ({ targets: [contentTarget] }) },
@@ -129,7 +130,7 @@ test("declares navigation as an occluder of content without occluding its own ac
   const targets = workspace.actionHintScope.call(owner).targets;
   assert.equal(targets[0], navigationTarget);
   assert.equal(targets[0].occlusionRoots, undefined);
-  assert.deepEqual(targets[1].occlusionRoots, [navigation]);
+  assert.deepEqual(targets[1].occlusionRoots, [navigation, navigationFade]);
   assert.equal(contentTarget.occlusionRoots, undefined);
 });
 

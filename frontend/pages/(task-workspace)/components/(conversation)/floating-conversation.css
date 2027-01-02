@@ -37,7 +37,7 @@
   .floating-conversation-open {
   position: absolute;
   inset-inline-end: var(--task-detail-floating-inset);
-  bottom: calc(var(--task-detail-floating-inset) + env(safe-area-inset-bottom));
+  bottom: var(--task-detail-floating-inset);
   display: grid;
   place-items: center;
   width: var(--task-detail-floating-button-size);
@@ -102,7 +102,7 @@
   :is(.floating-conversation-card, .floating-conversation-frame) {
   position: absolute;
   inset-inline-end: var(--task-detail-floating-inset);
-  bottom: calc(var(--task-detail-floating-inset) + env(safe-area-inset-bottom));
+  bottom: var(--task-detail-floating-inset);
   box-sizing: border-box;
   width: min(
     var(
@@ -120,8 +120,7 @@
     ),
     100% -
     2 *
-    var(--task-detail-floating-inset) -
-    env(safe-area-inset-bottom)
+    var(--task-detail-floating-inset)
   );
 }
 
@@ -186,6 +185,11 @@
 
 .floating-conversation-body {
   overflow: hidden;
+}
+
+/* The card's corners are its own, not the screen's. */
+:host([data-presentation="floating"]) .floating-conversation-body {
+  --task-workspace-floating-inset: var(--interface-space-5);
 }
 
 /* The resize handle and the two sides it moves are drawn as the pane
@@ -309,7 +313,8 @@
 :host([data-presentation="floating"][data-open])
   .floating-conversation-card:popover-open {
   position: fixed;
-  inset: calc(env(safe-area-inset-top) + var(--interface-space-5)) 0 0;
+  inset: calc(env(safe-area-inset-top) + var(--interface-space-5))
+    var(--screen-side-strip) 0 0;
   width: auto;
   height: auto;
   max-width: none;

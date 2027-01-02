@@ -354,7 +354,7 @@ can display a journal while Tasks remains selected.
 The App Shell saves each tab's last position in this browser tab's
 `sessionStorage` under `caffold:workspace-tab-routes`. An ordinary position
 is a route URL. A Note opened from a Task or Bot also stores its path back to that conversation.
-The bottom tab bar supplies the respective workspace list for a first visit.
+The workspace tabs supply the respective workspace list for a first visit.
 
 ## History policy
 
