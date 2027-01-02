@@ -246,11 +246,16 @@ report to the original Bot.
 ## Web Previews
 
 **Settings → Web Previews** shows the web preview server on this computer, its
-local and remote addresses, and the total number of registered web previews.
+local and Tailscale addresses, and the total number of registered web previews.
 The addresses identify the server. Open a web preview from its title. The list
 groups web previews by Bot or Task, including archived Tasks. When the list is
 empty, the page still shows the server and explains where to ask an agent for a
 web preview.
+
+**Custom HTTPS port** holds the external port where your own HTTPS proxy serves
+web previews. Two example addresses show what the port changes. Saving applies
+it to every registered browser. **Delete** and saving an empty field both ask
+for confirmation. Caffold does not open the port or test the connection.
 
 Open Bot details or Task details to find **Web previews** when the conversation
 has at least one web preview. The row shows a window icon, the count in
@@ -269,8 +274,9 @@ icon beside the title.
 
 **Delete** stays level with the title even when the description wraps. Deletion requires
 confirmation and includes the entry's files. The list opens web previews on the
-hostname where this browser registered, using the local web preview port or the
-confirmed private Tailnet port. Unavailable links cannot be opened or copied.
+hostname where this browser registered, using the local web preview port, the
+confirmed private Tailnet port, or the saved custom HTTPS port. Unavailable
+links cannot be opened or copied.
 Addresses copied from the list keep their original host and port.
 [Conversation links](workflows.md#review-a-web-preview) use the address
 for the browser displaying the message.

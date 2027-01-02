@@ -228,8 +228,12 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
             None
         }
     };
-    let (tailscale_router, preview_links) =
-        tailscale::with_previews(addr.port(), preview_port, preview_listener.is_some());
+    let (tailscale_router, preview_links) = tailscale::with_previews(
+        addr.port(),
+        preview_port,
+        preview_listener.is_some(),
+        server_settings.subscribe_preview_proxy_port(),
+    );
     let updates = update::UpdateRoutes::new(
         fs.clone(),
         update::UpdateConfig {

@@ -21,6 +21,11 @@ two browser profiles with separate cookie stores.
    The first profile should still open **Devices → Auth log** and show
    the registration and revocation.
 
+To check web previews there, forward a second port of the same hostname to the
+preview listener on `127.0.0.1:5180`. Save that port in **Settings → Web
+Previews** and open a registered preview. The same page on
+`http://localhost:5177` should keep the local preview address.
+
 ## Phone and preview access through Tailscale Serve
 
 On a dedicated test host, check `tailscale serve status` first. Use only

@@ -18,7 +18,8 @@ import styles from "./action-card.css.js";
  * A settings card about one thing with one action: a heading and description
  * beside the button, above the rows that report its state. The page gives the
  * description as a `<p>` and the button in the `action` slot, and keeps what
- * the button does.
+ * the button does. An action that needs a field goes under the description as
+ * a form.
  */
 @customElement("caffold-settings-action-card")
 export class CaffoldSettingsActionCard extends CaffoldElement {

@@ -22,6 +22,13 @@ pub(crate) struct ServerSettings {
         skip_serializing_if = "Option::is_none"
     )]
     pub display_locale: Option<DisplayLocale>,
+    /// The external port where the person's own HTTPS proxy serves web previews.
+    #[serde(
+        default,
+        rename = "previewProxyPort",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preview_proxy_port: Option<u16>,
 }
 
 impl Default for ServerSettings {
@@ -30,6 +37,7 @@ impl Default for ServerSettings {
             name: DEFAULT_SERVER_NAME.to_string(),
             icon: ServerIcon::Default,
             display_locale: None,
+            preview_proxy_port: None,
         }
     }
 }
@@ -54,6 +62,7 @@ pub(crate) enum DisplayLocale {
 }
 
 pub(crate) type DisplayLocaleReceiver = watch::Receiver<Option<DisplayLocale>>;
+pub(crate) type PreviewProxyPortReceiver = watch::Receiver<Option<u16>>;
 
 #[derive(Clone, Copy)]
 pub(crate) enum DisplayLocaleChange<'a> {
@@ -155,6 +164,7 @@ pub(crate) struct ServerSettingsStore {
     settings: RwLock<ServerSettings>,
     path: Option<PathBuf>,
     locale: watch::Sender<Option<DisplayLocale>>,
+    preview_proxy_port: watch::Sender<Option<u16>>,
 }
 
 impl ServerSettingsStore {
@@ -163,6 +173,7 @@ impl ServerSettingsStore {
             settings: RwLock::new(ServerSettings::default()),
             path: None,
             locale: watch::channel(None).0,
+            preview_proxy_port: watch::channel(None).0,
         }
     }
 
@@ -170,6 +181,7 @@ impl ServerSettingsStore {
         let settings = load_settings(&path)?;
         Ok(Self {
             locale: watch::channel(settings.display_locale).0,
+            preview_proxy_port: watch::channel(settings.preview_proxy_port).0,
             settings: RwLock::new(settings),
             path: Some(path),
         })
@@ -186,13 +198,18 @@ impl ServerSettingsStore {
         self.locale.subscribe()
     }
 
+    pub(crate) fn subscribe_preview_proxy_port(&self) -> PreviewProxyPortReceiver {
+        self.preview_proxy_port.subscribe()
+    }
+
     /// Changes the fields given and keeps the rest. Nothing is saved unless
-    /// every given field is valid.
+    /// every given field is valid. `Some(None)` clears the preview proxy port.
     pub(crate) fn update(
         &self,
         name: Option<&str>,
         icon: Option<&str>,
         locale: Option<DisplayLocaleChange<'_>>,
+        preview_proxy_port: Option<Option<i64>>,
     ) -> Result<ServerSettings, ServerSettingsError> {
         let mut settings = self
             .settings
@@ -229,6 +246,9 @@ impl ServerSettingsStore {
                 next.display_locale = Some(value);
             }
         }
+        if let Some(port) = preview_proxy_port {
+            next.preview_proxy_port = port.map(validate_port).transpose()?;
+        }
 
         if next != *settings {
             if let Some(path) = &self.path {
@@ -239,6 +259,8 @@ impl ServerSettingsStore {
             if locale_changed {
                 self.locale.send_replace(settings.display_locale);
             }
+            self.preview_proxy_port
+                .send_replace(settings.preview_proxy_port);
         }
         Ok(settings.clone())
     }
@@ -254,6 +276,8 @@ pub(crate) enum ServerSettingsError {
     UnknownDisplayLocale,
     #[error("server icon is not one Caffold offers")]
     UnknownIcon,
+    #[error("web preview port must be from 1 to 65535")]
+    InvalidPreviewProxyPort,
     #[error("failed to read server settings: {0}")]
     Read(#[source] std::io::Error),
     #[error("failed to parse server settings: {0}")]
@@ -273,6 +297,13 @@ fn validate_name(name: &str) -> Result<String, ServerSettingsError> {
         return Err(ServerSettingsError::NameTooLong);
     }
     Ok(name.to_string())
+}
+
+fn validate_port(port: i64) -> Result<u16, ServerSettingsError> {
+    u16::try_from(port)
+        .ok()
+        .filter(|port| *port != 0)
+        .ok_or(ServerSettingsError::InvalidPreviewProxyPort)
 }
 
 fn load_settings(path: &Path) -> Result<ServerSettings, ServerSettingsError> {
@@ -304,7 +335,7 @@ mod tests {
         assert_eq!(store.get().name, "Caffold");
         assert_eq!(
             store
-                .update(Some("  Caffold Studio  "), None, None)
+                .update(Some("  Caffold Studio  "), None, None, None)
                 .unwrap()
                 .name,
             "Caffold Studio"
@@ -317,11 +348,16 @@ mod tests {
         let store = ServerSettingsStore::memory();
 
         assert!(matches!(
-            store.update(Some("   "), None, None),
+            store.update(Some("   "), None, None, None),
             Err(ServerSettingsError::EmptyName)
         ));
         assert!(matches!(
-            store.update(Some(&"a".repeat(MAX_SERVER_NAME_CHARS + 1)), None, None),
+            store.update(
+                Some(&"a".repeat(MAX_SERVER_NAME_CHARS + 1)),
+                None,
+                None,
+                None
+            ),
             Err(ServerSettingsError::NameTooLong)
         ));
     }
@@ -330,11 +366,13 @@ mod tests {
     fn each_field_changes_without_the_other() {
         let store = ServerSettingsStore::memory();
 
-        let blue = store.update(None, Some("blue"), None).unwrap();
+        let blue = store.update(None, Some("blue"), None, None).unwrap();
         assert_eq!(blue.name, "Caffold");
         assert_eq!(blue.icon, ServerIcon::Blue);
 
-        let renamed = store.update(Some("Caffold Linux"), None, None).unwrap();
+        let renamed = store
+            .update(Some("Caffold Linux"), None, None, None)
+            .unwrap();
         assert_eq!(renamed.name, "Caffold Linux");
         assert_eq!(renamed.icon, ServerIcon::Blue);
     }
@@ -345,16 +383,16 @@ mod tests {
         let path = temp.path().join("server.json");
         let store = ServerSettingsStore::persistent(path.clone()).unwrap();
         store
-            .update(Some("Caffold Studio"), Some("teal"), None)
+            .update(Some("Caffold Studio"), Some("teal"), None, None)
             .unwrap();
         let saved = fs::read(&path).unwrap();
 
         assert!(matches!(
-            store.update(Some("Caffold Linux"), Some("chartreuse"), None),
+            store.update(Some("Caffold Linux"), Some("chartreuse"), None, None),
             Err(ServerSettingsError::UnknownIcon)
         ));
         assert!(matches!(
-            store.update(Some(" "), Some("pink"), None),
+            store.update(Some(" "), Some("pink"), None, None),
             Err(ServerSettingsError::EmptyName)
         ));
 
@@ -379,12 +417,22 @@ mod tests {
             let other = scope.spawn(|| {
                 start.wait();
                 store
-                    .update(None, None, Some(DisplayLocaleChange::Initialize("ko")))
+                    .update(
+                        None,
+                        None,
+                        Some(DisplayLocaleChange::Initialize("ko")),
+                        None,
+                    )
                     .unwrap()
             });
             start.wait();
             let value = store
-                .update(None, None, Some(DisplayLocaleChange::Initialize("en")))
+                .update(
+                    None,
+                    None,
+                    Some(DisplayLocaleChange::Initialize("en")),
+                    None,
+                )
                 .unwrap();
             assert_eq!(other.join().unwrap(), value);
             value
@@ -403,23 +451,28 @@ mod tests {
         let mut updates = store.subscribe_display_locale();
 
         store
-            .update(None, None, Some(DisplayLocaleChange::Set("ko")))
+            .update(None, None, Some(DisplayLocaleChange::Set("ko")), None)
             .unwrap();
         assert!(updates.has_changed().unwrap());
         assert_eq!(*updates.borrow_and_update(), Some(DisplayLocale::Ko));
 
         let late = store
-            .update(None, None, Some(DisplayLocaleChange::Initialize("en")))
+            .update(
+                None,
+                None,
+                Some(DisplayLocaleChange::Initialize("en")),
+                None,
+            )
             .unwrap();
         assert_eq!(late.display_locale, Some(DisplayLocale::Ko));
         assert!(!updates.has_changed().unwrap());
 
-        let renamed = store.update(Some("Studio"), None, None).unwrap();
+        let renamed = store.update(Some("Studio"), None, None, None).unwrap();
         assert_eq!(renamed.display_locale, Some(DisplayLocale::Ko));
         assert!(!updates.has_changed().unwrap());
 
         assert!(matches!(
-            store.update(None, None, Some(DisplayLocaleChange::Set("pl"))),
+            store.update(None, None, Some(DisplayLocaleChange::Set("pl")), None),
             Err(ServerSettingsError::UnknownDisplayLocale)
         ));
         assert!(!updates.has_changed().unwrap());
@@ -434,11 +487,56 @@ mod tests {
         fs::create_dir(&path).unwrap();
 
         assert!(matches!(
-            store.update(None, None, Some(DisplayLocaleChange::Set("ko"))),
+            store.update(None, None, Some(DisplayLocaleChange::Set("ko")), None),
             Err(ServerSettingsError::Write(_))
         ));
         assert_eq!(store.get().display_locale, None);
         assert!(!updates.has_changed().unwrap());
+    }
+
+    #[test]
+    fn a_preview_proxy_port_is_announced_survives_a_restart_and_clears() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("server.json");
+        let store = ServerSettingsStore::persistent(path.clone()).unwrap();
+        let port = store.subscribe_preview_proxy_port();
+        assert_eq!(*port.borrow(), None);
+
+        store.update(None, None, None, Some(Some(9443))).unwrap();
+        store.update(Some("Studio"), None, None, None).unwrap();
+        assert_eq!(*port.borrow(), Some(9443));
+
+        let restarted = ServerSettingsStore::persistent(path.clone()).unwrap();
+        assert_eq!(restarted.get().preview_proxy_port, Some(9443));
+        assert_eq!(
+            *restarted.subscribe_preview_proxy_port().borrow(),
+            Some(9443)
+        );
+
+        store.update(None, None, None, Some(None)).unwrap();
+        assert_eq!(*port.borrow(), None);
+        assert_eq!(
+            ServerSettingsStore::persistent(path).unwrap().get(),
+            store.get()
+        );
+        assert_eq!(store.get().name, "Studio");
+    }
+
+    #[test]
+    fn a_preview_proxy_port_outside_the_port_range_is_refused() {
+        let store = ServerSettingsStore::memory();
+
+        for port in [1, 65_535] {
+            let saved = store.update(None, None, None, Some(Some(port))).unwrap();
+            assert_eq!(saved.preview_proxy_port.map(i64::from), Some(port));
+        }
+        for port in [-1, 0, 65_536] {
+            assert!(matches!(
+                store.update(None, None, None, Some(Some(port))),
+                Err(ServerSettingsError::InvalidPreviewProxyPort)
+            ));
+        }
+        assert_eq!(store.get().preview_proxy_port, Some(65_535));
     }
 
     #[test]
@@ -448,12 +546,12 @@ mod tests {
         let store = ServerSettingsStore::persistent(path.clone()).unwrap();
 
         assert_eq!(
-            store.update(None, None, None).unwrap(),
+            store.update(None, None, None, None).unwrap(),
             ServerSettings::default()
         );
         assert_eq!(
             store
-                .update(Some("Caffold"), Some("default"), None)
+                .update(Some("Caffold"), Some("default"), None, None)
                 .unwrap(),
             ServerSettings::default()
         );
@@ -466,7 +564,7 @@ mod tests {
         let path = temp.path().join("server.json");
         let store = ServerSettingsStore::persistent(path.clone()).unwrap();
         store
-            .update(Some("Caffold MacBook"), Some("violet"), None)
+            .update(Some("Caffold MacBook"), Some("violet"), None, None)
             .unwrap();
 
         let restored = ServerSettingsStore::persistent(path).unwrap();

@@ -26,6 +26,7 @@ use tracing::warn;
 use url::Url;
 
 use super::error::ApiError;
+use crate::server_settings::PreviewProxyPortReceiver;
 use cli::{
     ProcessTailscaleRunner, TailscaleExecutable, TailscaleExecutables, TailscaleRunner,
     summarize_output,
@@ -63,10 +64,15 @@ pub(crate) async fn configure_installed_serve() -> anyhow::Result<()> {
     }
 
     let health: Health = serde_json::from_slice(&response.bytes().await?)?;
-    let (_, links) = with_previews(5178, 5179, health.preview_available);
+    let (_, links) = with_previews(
+        5178,
+        5179,
+        health.preview_available,
+        tokio::sync::watch::channel(None).1,
+    );
 
     let status = links
-        .0
+        .service
         .set_serve(true)
         .await
         .map_err(|_| anyhow::anyhow!("Serve is busy"))?;
@@ -82,6 +88,7 @@ pub(super) fn with_previews(
     port: u16,
     preview_port: u16,
     available: bool,
+    proxy_port: PreviewProxyPortReceiver,
 ) -> (Router, PreviewLinks) {
     let mut service = TailscaleService::new(
         format!("http://127.0.0.1:{port}"),
@@ -91,17 +98,28 @@ pub(super) fn with_previews(
         port: preview_port,
         listening: available,
     });
-    (router_with_service(service.clone()), PreviewLinks(service))
+    (
+        router_with_service(service.clone()),
+        PreviewLinks {
+            service,
+            proxy_port,
+        },
+    )
 }
 
 #[derive(Clone)]
-pub(super) struct PreviewLinks(TailscaleService);
+pub(super) struct PreviewLinks {
+    service: TailscaleService,
+    proxy_port: PreviewProxyPortReceiver,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct PreviewServer {
     local_url: String,
     remote: PreviewRemote,
+    #[serde(skip)]
+    proxy_port: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -119,12 +137,16 @@ impl PreviewServer {
         match host.host() {
             "127.0.0.1" => Some(self.local_url.clone()),
             "localhost" => Some(self.local_url.replace("127.0.0.1", "localhost")),
-            name => {
+            // The saved port belongs to the person's own proxy, so these
+            // addresses never use it, even without a confirmed mapping.
+            name if is_loopback_host(name) || name.ends_with(".ts.net") => {
                 let PreviewRemote::Ready(url) = &self.remote else {
                     return None;
                 };
                 (Url::parse(url).ok()?.host_str()? == name).then(|| url.clone())
             }
+            // A browser registers at any other address only over HTTPS.
+            name => self.proxy_port.map(|port| format!("https://{name}:{port}")),
         }
     }
 }
@@ -138,12 +160,12 @@ impl PreviewLinks {
         let PreviewTarget {
             port,
             listening: true,
-        } = self.0.preview?
+        } = self.service.preview?
         else {
             return None;
         };
-        let _operation = self.0.operation.lock().await;
-        let status = self.0.inspect().await.status;
+        let _operation = self.service.operation.lock().await;
+        let status = self.service.inspect().await.status;
         let remote = match (
             status.state,
             status.preview,
@@ -164,16 +186,17 @@ impl PreviewLinks {
         Some(PreviewServer {
             local_url: format!("http://127.0.0.1:{port}"),
             remote,
+            proxy_port: *self.proxy_port.borrow(),
         })
     }
 
     // Upgrade only an already owned 443 mapping. A status GET never mutates Serve.
     pub(super) async fn reconcile(&self) {
-        let _operation = self.0.operation.lock().await;
-        let observed = self.0.inspect().await;
+        let _operation = self.service.operation.lock().await;
+        let observed = self.service.inspect().await;
         if observed.status.state == TailscaleState::Ready {
-            let latest = self.0.configure_preview(true, observed).await;
-            self.0.publish(latest.status, latest.failure).await;
+            let latest = self.service.configure_preview(true, observed).await;
+            self.service.publish(latest.status, latest.failure).await;
         }
     }
 }
@@ -756,7 +779,7 @@ mod tests {
         http::{Request, StatusCode},
     };
     use serde_json::Value;
-    use tokio::sync::Notify;
+    use tokio::sync::{Notify, watch};
     use tower::ServiceExt;
 
     use super::{
@@ -1367,6 +1390,7 @@ mod tests {
         let server = PreviewServer {
             local_url: "http://127.0.0.1:5179".into(),
             remote: PreviewRemote::Ready(remote.into()),
+            proxy_port: None,
         };
 
         for (host, url) in [
@@ -1377,6 +1401,55 @@ mod tests {
             assert_eq!(server.for_browser(host).as_deref(), Some(url));
         }
         assert!(server.for_browser("other.example").is_none());
+    }
+
+    #[test]
+    fn a_saved_proxy_port_serves_other_hosts_but_never_local_or_tailnet_ones() {
+        let mut server = PreviewServer {
+            local_url: "http://127.0.0.1:5179".into(),
+            remote: PreviewRemote::Unavailable,
+            proxy_port: Some(9443),
+        };
+        for (host, url) in [
+            ("caffold.example.com", "https://caffold.example.com:9443"),
+            ("home.example.net:8443", "https://home.example.net:9443"),
+            ("localhost:5178", "http://localhost:5179"),
+            ("127.0.0.1:5178", "http://127.0.0.1:5179"),
+        ] {
+            assert_eq!(server.for_browser(host).as_deref(), Some(url));
+        }
+        for host in ["studio.example.ts.net", "[::1]:5178", ""] {
+            assert!(server.for_browser(host).is_none(), "{host}");
+        }
+
+        let remote = "https://studio.example.ts.net:8443";
+        server.remote = PreviewRemote::Ready(remote.into());
+        assert_eq!(
+            server.for_browser("studio.example.ts.net").as_deref(),
+            Some(remote)
+        );
+    }
+
+    #[tokio::test]
+    async fn preview_links_use_the_proxy_port_saved_last() {
+        let stopped = || response(true, node_status("Stopped"));
+        let mut control = service(MockTailscaleRunner::with_responses([stopped(), stopped()]));
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let (saved, proxy_port) = watch::channel(None);
+        let links = PreviewLinks {
+            service: control,
+            proxy_port,
+        };
+        assert!(links.for_browser("caffold.example.com").await.is_none());
+
+        saved.send_replace(Some(9443));
+        assert_eq!(
+            links.for_browser("caffold.example.com").await.as_deref(),
+            Some("https://caffold.example.com:9443")
+        );
     }
 
     #[tokio::test]
@@ -1397,7 +1470,7 @@ mod tests {
             port: 5179,
             listening: true,
         });
-        let links = PreviewLinks(service);
+        let links = preview_links(service);
         links.reconcile().await;
         assert_eq!(
             runner.calls()[2],
@@ -1430,7 +1503,7 @@ mod tests {
             port: 5179,
             listening: true,
         });
-        let server = PreviewLinks(control).server().await.unwrap();
+        let server = preview_links(control).server().await.unwrap();
         let remote = "https://studio.example.ts.net:8459";
         assert_eq!(
             server.for_browser("studio.example.ts.net").as_deref(),
@@ -1453,7 +1526,7 @@ mod tests {
             port: 5241,
             listening: true,
         });
-        let server = PreviewLinks(control).server().await.unwrap();
+        let server = preview_links(control).server().await.unwrap();
 
         assert_eq!(
             server.for_browser("127.0.0.1:5240").as_deref(),
@@ -1480,9 +1553,9 @@ mod tests {
             port: 5179,
             listening: true,
         });
-        let links = PreviewLinks(service);
+        let links = preview_links(service);
         links.reconcile().await;
-        let status = links.0.snapshot().await;
+        let status = links.service.snapshot().await;
         assert_eq!(status.state, TailscaleState::Ready);
         assert_eq!(status.preview, Some(PreviewState::Failed));
         assert!(links.for_browser("studio.example.ts.net").await.is_none());
@@ -1524,7 +1597,7 @@ mod tests {
         assert_eq!(off.state, TailscaleState::ServeOff);
         assert_eq!(off.preview, Some(PreviewState::Ready));
         assert!(
-            PreviewLinks(control)
+            preview_links(control)
                 .for_browser("studio.example.ts.net")
                 .await
                 .is_none()
@@ -1551,11 +1624,11 @@ mod tests {
             port: 5179,
             listening: false,
         });
-        let links = PreviewLinks(control);
+        let links = preview_links(control);
         links.reconcile().await;
         assert_eq!(runner.calls()[2], ["serve", "--yes", "--https=8443", "off"]);
         assert_eq!(
-            links.0.snapshot().await.preview,
+            links.service.snapshot().await.preview,
             Some(PreviewState::LocalUnavailable)
         );
         assert!(links.for_browser("studio.example.ts.net").await.is_none());
@@ -1640,7 +1713,7 @@ mod tests {
             port: 5179,
             listening: true,
         });
-        let links = PreviewLinks(control);
+        let links = preview_links(control);
         links.reconcile().await;
         assert_eq!(
             runner.calls()[2],
@@ -1652,7 +1725,10 @@ mod tests {
                 "http://127.0.0.1:5179"
             ]
         );
-        assert_eq!(links.0.snapshot().await.preview, Some(PreviewState::Ready));
+        assert_eq!(
+            links.service.snapshot().await.preview,
+            Some(PreviewState::Ready)
+        );
 
         links.reconcile().await;
         assert_eq!(runner.calls().len(), 7);
@@ -1661,7 +1737,7 @@ mod tests {
             Some("https://studio.example.ts.net:8444")
         );
 
-        let off = links.0.set_serve(false).await.unwrap();
+        let off = links.service.set_serve(false).await.unwrap();
         assert_eq!(off.preview, Some(PreviewState::Off));
         assert_eq!(
             runner.calls()[11],
@@ -1671,6 +1747,13 @@ mod tests {
 
     fn service(runner: MockTailscaleRunner) -> TailscaleService {
         TailscaleService::new("http://127.0.0.1:5178".to_string(), Arc::new(runner))
+    }
+
+    fn preview_links(service: TailscaleService) -> PreviewLinks {
+        PreviewLinks {
+            service,
+            proxy_port: watch::channel(None).1,
+        }
     }
 
     fn node_status(state: &str) -> String {

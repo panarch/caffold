@@ -6,6 +6,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  getServerSettings,
   type PreviewCatalog,
   type PreviewGroup,
   previewCatalogPath,
@@ -25,39 +26,68 @@ import {
 import "../components/alert.js";
 import "../components/detail-list.js";
 import { settingsSectionTitle } from "../sections.js";
+import "./components/proxy-port.js";
+import type {
+  CaffoldSettingsPreviewProxyPort,
+  PreviewProxyPortSaved,
+} from "./components/proxy-port.js";
 import { copy } from "./page.locale.js";
 
 import styles from "./page.css.js";
 
-/** One snapshot of the registered previews each time Settings shows this page. */
+/**
+ * One snapshot of the registered previews and the saved proxy port each time
+ * Settings shows this page, and another after that port changes their links.
+ */
 @customElement("caffold-settings-previews-page")
 export class CaffoldSettingsPreviewsPage extends CaffoldElement {
   static override styles = styles;
 
+  @state() private accessor active = false;
   @state() private accessor catalog: PreviewCatalog | null = null;
+  @state() private accessor proxyPort: number | null = null;
   @state() private accessor error: "readError" | PreviewRemoval["warning"] =
     null;
 
-  @state() private accessor read: AbortController | undefined;
+  private read: AbortController | undefined;
   private readonly port = new DrawnRef<HTMLDivElement>(this);
+  private readonly proxyPortCard =
+    new DrawnRef<CaffoldSettingsPreviewProxyPort>(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly lists = new DrawnRefs<CaffoldPreviewList>(this);
 
   async activate() {
-    if (this.read) return;
+    if (this.active) return;
+    this.active = true;
+    await this.load();
+  }
+
+  // Replaces a read in flight, which may not know of the latest change.
+  private async load() {
+    this.read?.abort();
     const read = new AbortController();
     this.read = read;
+
     try {
-      const catalog = await readPreviewCatalog(read.signal);
-      if (!read.signal.aborted) this.catalog = catalog;
+      const [catalog, settings] = await Promise.all([
+        readPreviewCatalog(read.signal),
+        getServerSettings(),
+      ]);
+      if (read.signal.aborted) return;
+      this.catalog = catalog;
+      this.proxyPort = settings.previewProxyPort;
     } catch {
-      if (!read.signal.aborted) this.error = "readError";
+      if (read.signal.aborted) return;
+      this.error = "readError";
     }
+    this.read = undefined;
   }
 
   deactivate() {
+    this.active = false;
     this.read?.abort();
     this.read = undefined;
+    this.proxyPortCard.value?.deactivate();
     for (const group of this.catalog?.groups ?? []) {
       this.lists.get(groupKey(group))?.deactivate();
     }
@@ -80,23 +110,33 @@ export class CaffoldSettingsPreviewsPage extends CaffoldElement {
     ...pull
   }: ActionHintPull = {}) {
     const port = this.port.value;
+    const shown = {
+      ...pull,
+      clipRoots: port ? [port, ...clipRoots] : clipRoots,
+    };
     return mergeActionHintScopes(
+      this.proxyPortCard.value?.actionHintScope({
+        ...shown,
+        scopeId: `${scopeId}:proxy-port`,
+      }),
       ...(this.catalog?.groups ?? []).map((group) => {
         const key = groupKey(group);
         return this.lists.get(key)?.actionHintScope({
-          ...pull,
+          ...shown,
           scopeId: `${scopeId}:${key}`,
-          clipRoots: port ? [port, ...clipRoots] : clipRoots,
         });
       }),
     );
   }
 
   keyboardNavigationContexts() {
-    return (this.catalog?.groups ?? []).flatMap(
-      (group) =>
-        this.lists.get(groupKey(group))?.keyboardNavigationContexts() ?? [],
-    );
+    return [
+      ...(this.proxyPortCard.value?.keyboardNavigationContexts() ?? []),
+      ...(this.catalog?.groups ?? []).flatMap(
+        (group) =>
+          this.lists.get(groupKey(group))?.keyboardNavigationContexts() ?? [],
+      ),
+    ];
   }
 
   scrollSurfaceScope({
@@ -113,6 +153,13 @@ export class CaffoldSettingsPreviewsPage extends CaffoldElement {
           .rows=${serverRows(this.catalog.server)}
         ></caffold-settings-detail-list>`
       : nothing;
+    const proxyPort = this.catalog
+      ? html`<caffold-settings-preview-proxy-port
+          ${drawn(this.proxyPortCard)}
+          .port=${this.proxyPort}
+          @caffold:preview-proxy-port-saved=${this.proxyPortSaved}
+        ></caffold-settings-preview-proxy-port>`
+      : nothing;
     const alert = this.error
       ? html`<caffold-settings-alert>${previewListMessage(this.error)}</caffold-settings-alert>`
       : nothing;
@@ -127,6 +174,7 @@ export class CaffoldSettingsPreviewsPage extends CaffoldElement {
             <p>${message(copy.intro)}</p>
             ${details}
           </header>
+          ${proxyPort}
           <section>
             ${alert}
             ${this.contents()}
@@ -138,7 +186,7 @@ export class CaffoldSettingsPreviewsPage extends CaffoldElement {
 
   private contents() {
     if (!this.catalog) {
-      if (this.error || !this.read) return nothing;
+      if (this.error || !this.active) return nothing;
       return html`<caffold-loading-text>${previewListMessage("loading")}</caffold-loading-text>`;
     }
     const { groups } = this.catalog;
@@ -192,6 +240,14 @@ export class CaffoldSettingsPreviewsPage extends CaffoldElement {
     });
     this.catalog = { ...this.catalog, groups };
     this.port.value?.focus();
+    if (this.read) void this.load();
+  }
+
+  private proxyPortSaved({ detail }: CustomEvent<PreviewProxyPortSaved>) {
+    this.proxyPort = detail.port;
+    this.error = null;
+    if (detail.port === null) this.port.value?.focus();
+    void this.load();
   }
 }
 
@@ -219,8 +275,8 @@ function serverRows(server: PreviewCatalog["server"]) {
       value: server ? isolateText(server.localUrl, "ltr") : unavailable,
     },
     {
-      key: "remote",
-      label: message(copy.remote),
+      key: "tailscale",
+      label: message(copy.tailscale),
       value: remoteAddress,
     },
   ];

@@ -53,6 +53,7 @@ caffold-settings-alert {
   margin-block-end: var(--interface-space-6);
 }
 
+caffold-settings-preview-proxy-port,
 .settings-content-section > section,
 .group + .group {
   margin-block-start: var(--settings-section-gap);

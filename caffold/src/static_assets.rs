@@ -667,6 +667,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/previews/page.locale.js"
             ))))
         }
+        "pages/(task-workspace)/settings/previews/components/proxy-port.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/previews/components/proxy-port.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/remote-access/tailscale.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1999,6 +2005,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/previews/page.js"
         )))),
+        "pages/(task-workspace)/settings/previews/components/proxy-port.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/previews/components/proxy-port.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/previews/components/proxy-port.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/previews/components/proxy-port.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/remote-access/tailscale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -5561,6 +5579,7 @@ mod tests {
             "pages/(task-workspace)/settings/notifications/page.css",
             "pages/(task-workspace)/settings/remote-access/page.css",
             "pages/(task-workspace)/settings/previews/page.css",
+            "pages/(task-workspace)/settings/previews/components/proxy-port.css",
             "pages/(task-workspace)/components/preview-list.css",
             "pages/(task-workspace)/settings/voice/page.css",
             "pages/(task-workspace)/tasks/components/active-task-list.css",
@@ -5874,6 +5893,7 @@ mod tests {
             "pages/(task-workspace)/settings/name-and-icon/lifecycle.js",
             "pages/(task-workspace)/settings/remote-access/page.js",
             "pages/(task-workspace)/settings/previews/page.js",
+            "pages/(task-workspace)/settings/previews/components/proxy-port.js",
             "pages/(task-workspace)/components/preview-list.js",
             "pages/(task-workspace)/settings/remote-access/tailscale.js",
             "pages/(task-workspace)/settings/voice/page.js",

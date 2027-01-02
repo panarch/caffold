@@ -3609,7 +3609,8 @@ and key dialogs;
 Name & Icon registers its enabled Name field and Save and its non-current
 icons; Language Servers registers its language switches, its running servers'
 path fields, and Turn off buttons; Claude registers its enabled Config directory field, Save, and Use
-default; and
+default; Web Previews registers its Custom HTTPS port field, Save, and Delete
+and composes its lists' actions; and
 Keyboard registers its switch only while keyboard navigation is enabled.
 These controls keep their native editing, choice, and persistence behavior
 after the Action Hint coordinator hands off focus or click ownership.
@@ -3624,9 +3625,10 @@ Each page publishes a row snapshot and owns its wording.
 action they explain, above such a list when it is given rows: Updates on About,
 Codex, and Claude, and Runtime on every agent page that can restart its runtime.
 It owns the box, where the action stands, and the width at which the action
-moves under the description. The page or runtime component that uses it writes
-the description, publishes the rows, and keeps the button with its state, Action
-Hint, and request.
+moves under the description. Web Previews has a form instead of that action and
+puts it under the description. The page or component that uses the card writes
+the description, publishes the rows, and keeps the button or form with its
+state, Action Hints, and request.
 
 Every text action on a Settings page is the shared filled button with an icon
 before its label, and every icon-only one the shared icon button; a page places
@@ -3717,8 +3719,12 @@ leader is Grok's process. The page does not read credentials or call provider
 APIs itself.
 
 Settings → Web Previews reads `GET /api/previews` on entry and foreground
-return. The response pairs the local listener and observed remote mapping with
-the registered previews. The same observation supplies the item links.
+return. The response pairs the local listener and observed Tailscale mapping
+with the registered previews. The same observation supplies the item links.
+The page reads the saved `previewProxyPort` from `GET /api/server/settings`
+alongside and shows both once they arrive. The port card owns the typed value,
+its confirmation and the `PATCH` that saves it, where `null` clears the port.
+A saved change reads both again, since it can change the item links.
 A missing listener leaves the list manageable. Groups use the public Bot or
 Task ID and display name, ordered by newest registration. The page totals
 their items. On `DELETE /api/previews/{previewId}` the server resolves the

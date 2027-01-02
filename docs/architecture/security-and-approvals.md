@@ -17,7 +17,10 @@ private. If you provide an internet-facing HTTPS endpoint, you control its
 reachability, certificate and proxy configuration. Preserve the browser's
 `Host` including any non-default port and pass through its `Origin`.
 Forward WebSocket upgrades and stream server-sent events without buffering
-so interactive sessions and live updates can reach the browser.
+so interactive sessions and live updates can reach the browser. To open web
+previews, serve the [preview listener](overview.md#preview-listener) on another
+port of the same hostname under the same rules, and
+[save that port](#static-previews).
 
 ## Device registration
 
@@ -700,11 +703,18 @@ device cookie as the main application on that hostname.
 
 The registered browser gets preview addresses from `GET /api/previews`.
 The [link in the message](agent-runtimes.md#preview-tools) identifies the
-preview and page without providing an origin. The catalog uses the
-request host to offer a local URL for `127.0.0.1` or
-`localhost`, or the confirmed Serve URL for the matching tailnet hostname.
-An arbitrary HTTPS proxy address supplies no preview mapping. Only the
-preview listener serves files.
+preview and page without providing an origin. The catalog chooses the address
+from the request host:
+
+- `127.0.0.1` and `localhost` get the local URL.
+- A `*.ts.net` hostname gets the confirmed Serve URL when it matches.
+- Any other hostname gets `https://<hostname>:<port>` with the saved
+  `previewProxyPort`. A browser can register there only over HTTPS, and its
+  device cookie reaches every port of that hostname.
+
+A host without an address leaves its previews unavailable. The port is one
+server setting for every such hostname. Caffold neither opens it nor checks
+where it leads. Only the preview listener serves files.
 
 The agent tools and conversation details are scoped
 to one conversation. [Settings](frontend.md#settings) can list and delete
@@ -730,7 +740,7 @@ host. If none exists, it picks the first free Serve port starting at 8443.
 A restart keeps the existing port even if an earlier one becomes free.
 Each change checks the target and root handler for its port.
 Foreign targets and paths are left alone. Only a confirmed pair supplies a
-remote preview URL.
+Tailscale preview URL.
 Registered browsers can read status and the private Tailnet URL remotely.
 Serve changes require a loopback Host and, for browsers, the matching Origin.
 Status carries a failure's detail as the log records it: the command,
