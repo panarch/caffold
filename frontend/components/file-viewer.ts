@@ -56,6 +56,7 @@ import "./file-viewer/components/code-viewer.js";
 import type {
   CaffoldCodeViewer,
   CodeFile,
+  CodeFitDetail,
   CodePosition,
   ViewerPosition,
   ViewerPositionOptions,
@@ -139,10 +140,14 @@ export type ReadingPosition =
   | PageAnchor
   | WorkbookPosition;
 
-// Whether source and diffs wrap their long lines is the device's choice: it
-// is kept in the browser, and every file viewer on the page follows a change.
+// Whether source and diffs wrap their long lines, and whether source shows its
+// minimap, are the device's choices: each is kept in the browser, and every
+// file viewer on the page follows a change.
 const WRAP_STORAGE_KEY = "caffold:file-viewer-wrap";
 const WRAP_CHANGE_EVENT = "caffold:file-viewer-wrap-change";
+
+const MINIMAP_STORAGE_KEY = "caffold:file-viewer-minimap";
+const MINIMAP_CHANGE_EVENT = "caffold:file-viewer-minimap-change";
 
 // A document preview hands its file to the viewer of its kind, or its address
 // to a video's, with where the file opens to each kind but audio and video and
@@ -375,6 +380,13 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   };
   @state()
   private accessor wrap = false;
+  @state()
+  private accessor minimap = false;
+
+  // Whether the source shown is in view whole, as its viewer says.
+  @state()
+  private accessor sourceFits = false;
+
   // The size an image or a document is drawn at, as chosen in Zoom. Showing
   // another file starts it again fitted to the width; reading the same file
   // again keeps it.
@@ -400,6 +412,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   static override styles = [
     scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(compactIconButton, ".viewer-wrap-button"),
+    scopedStyle(compactIconButton, ".viewer-minimap-button"),
     scopedStyle(compactIconButton, ".viewer-zoom-button"),
     scopedStyle(compactIconButton, ".viewer-close-button"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
@@ -421,6 +434,12 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   private readonly followWrap = (event: CustomEvent<{ wrap: boolean }>) => {
     this.wrap = event.detail.wrap;
+  };
+
+  private readonly followMinimap = (
+    event: CustomEvent<{ minimap: boolean }>,
+  ) => {
+    this.minimap = event.detail.minimap;
   };
 
   private readonly hints = new ActionHints(this);
@@ -446,8 +465,11 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    this.wrap = readWrapPreference();
+    this.wrap = readPreference(WRAP_STORAGE_KEY);
+    this.minimap = readPreference(MINIMAP_STORAGE_KEY);
+
     window.addEventListener(WRAP_CHANGE_EVENT, this.followWrap);
+    window.addEventListener(MINIMAP_CHANGE_EVENT, this.followMinimap);
   }
 
   override disconnectedCallback() {
@@ -457,7 +479,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.imageResize?.disconnect();
     this.imageResize = null;
     this.observedImage = null;
+
     window.removeEventListener(WRAP_CHANGE_EVENT, this.followWrap);
+    window.removeEventListener(MINIMAP_CHANGE_EVENT, this.followMinimap);
   }
 
   override render() {
@@ -518,6 +542,36 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             ${inlineIcon("WrapText", "", "viewer-wrap-icon")}
           </button>`
         : nothing;
+
+    // A diff has no minimap. Where Source is a choice beside it, the button
+    // keeps its place, so those choices do not move as the person switches.
+    const offersMinimap =
+      state.status === "file" ||
+      (state.status === "diff" &&
+        this.changeChoices.choices.some(({ value }) => value === "source"));
+    const minimapAvailable = state.status === "file" && !this.sourceFits;
+
+    const minimapButton = offersMinimap
+      ? html`<button
+          ${this.hints.button({
+            id: "minimap",
+            label: translate(copy.minimap),
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            when: minimapAvailable,
+          })}
+          type="button"
+          class="viewer-minimap-button"
+          data-action="minimap"
+          aria-label=${translate(copy.minimap)}
+          title=${translate(copy.minimap)}
+          aria-pressed=${minimapAvailable && this.minimap}
+          ?disabled=${!minimapAvailable}
+          @click=${this.toggleMinimap}
+        >
+          ${inlineIcon("PictureInPicture2", "", "viewer-minimap-icon")}
+        </button>`
+      : nothing;
+
     const zoomButton = zoomable
       ? html`<button
           ${this.hints.button({
@@ -599,7 +653,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                     ></caffold-segmented-control>`
                 : nothing
             }
-            ${wrapButton}${zoomButton}
+            ${wrapButton}${minimapButton}${zoomButton}
             ${
               details
                 ? html`<caffold-file-details
@@ -826,7 +880,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           .file=${state.file}
           .position=${state.position}
           .wrap=${this.wrap}
+          .minimap=${this.minimap}
           .names=${this.codeNames}
+          @caffold:code-fit=${this.showSourceFit}
         >${adjacentFiles}${adjacentRoom}</caffold-code-viewer>`;
         break;
     }
@@ -1546,10 +1602,22 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   // Every file viewer on the page, this one included, follows the change.
   private toggleWrap() {
     const wrap = !this.wrap;
-    writeWrapPreference(wrap);
+    writePreference(WRAP_STORAGE_KEY, wrap);
     window.dispatchEvent(
       new CustomEvent(WRAP_CHANGE_EVENT, { detail: { wrap } }),
     );
+  }
+
+  private toggleMinimap() {
+    const minimap = !this.minimap;
+    writePreference(MINIMAP_STORAGE_KEY, minimap);
+    window.dispatchEvent(
+      new CustomEvent(MINIMAP_CHANGE_EVENT, { detail: { minimap } }),
+    );
+  }
+
+  private showSourceFit(event: CustomEvent<CodeFitDetail>) {
+    this.sourceFits = event.detail.fits;
   }
 
   private chooseChange(event: CustomEvent<SegmentedControlIntentDetail>) {
@@ -1683,17 +1751,17 @@ function workbookIn(position: ReadingPosition | null | undefined) {
   return position && "sheet" in position ? position : null;
 }
 
-function readWrapPreference() {
+function readPreference(key: string) {
   try {
-    return window.localStorage.getItem(WRAP_STORAGE_KEY) === "true";
+    return window.localStorage.getItem(key) === "true";
   } catch {
     return false;
   }
 }
 
-function writeWrapPreference(wrap: boolean) {
+function writePreference(key: string, on: boolean) {
   try {
-    window.localStorage.setItem(WRAP_STORAGE_KEY, `${wrap}`);
+    window.localStorage.setItem(key, `${on}`);
   } catch {
     // The choice then lasts only for this page.
   }
@@ -1721,5 +1789,6 @@ declare global {
 
   interface WindowEventMap {
     "caffold:file-viewer-wrap-change": CustomEvent<{ wrap: boolean }>;
+    "caffold:file-viewer-minimap-change": CustomEvent<{ minimap: boolean }>;
   }
 }

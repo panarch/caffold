@@ -142,6 +142,7 @@ h2 {
 }
 
 .viewer-wrap-button,
+.viewer-minimap-button,
 .viewer-zoom-button {
   margin-block: 0;
   color: var(--control-fg);
@@ -163,10 +164,12 @@ caffold-visual-diff {
 
 /* Labelled, the choices are as wide as their names, at most Russian's in the
    system typeface: 10.9rem for two, 16.8rem for three, 20.4rem for four.
-   Below these Task workspace widths a viewer beside the navigator at its
-   320px default would leave the path less than 12rem with them, so they show
-   icons alone. The workspace decides, not the viewer: opening a file folds a
-   narrow navigator and widens the viewer, and the choices keep one look. */
+   Two or three with Source among them are narrower by about the 2.375rem its
+   Minimap button takes; beside four the button needs that much more. Below
+   these Task workspace widths a viewer beside the navigator at its 320px
+   default would leave the path less than 12rem with them, so they show icons
+   alone. The workspace decides, not the viewer: opening a file folds a narrow
+   navigator and widens the viewer, and the choices keep one look. */
 @container task-workspace (width < 50.25rem) {
   .viewer-change-control {
     --segmented-control-label-display: none;
@@ -184,7 +187,7 @@ caffold-visual-diff {
   }
 }
 
-@container task-workspace (width < 59.75rem) {
+@container task-workspace (width < 61.5rem) {
   .viewer-change-control[data-choice-count="4"] {
     --segmented-control-label-display: none;
     --segmented-control-label-padding-inline: var(--interface-space-1);
@@ -193,6 +196,7 @@ caffold-visual-diff {
 }
 
 .viewer-wrap-button:focus-visible::before,
+.viewer-minimap-button:focus-visible::before,
 .viewer-zoom-button:focus-visible::before {
   border-color: var(--control-hover-bg);
   background: var(--control-hover-bg);
@@ -200,14 +204,16 @@ caffold-visual-diff {
 
 @media (hover: hover) {
   .viewer-wrap-button:hover::before,
+  .viewer-minimap-button:enabled:hover::before,
   .viewer-zoom-button:hover::before {
     border-color: var(--control-hover-bg);
     background: var(--control-hover-bg);
   }
 }
 
-/* Pressed, Wrap looks as the Task code block's Wrap does. */
-.viewer-wrap-button[aria-pressed="true"]::before {
+/* Pressed, each looks as the Task code block's Wrap does. */
+.viewer-wrap-button[aria-pressed="true"]::before,
+.viewer-minimap-button[aria-pressed="true"]::before {
   border-color: var(--border-strong);
   background: var(--selection-bg);
 }
@@ -215,12 +221,14 @@ caffold-visual-diff {
 /* A phone draws its buttons without a square, as the shared compact button
    style does; pressed keeps the fill. */
 @media (max-width: 520px) {
-  .viewer-wrap-button[aria-pressed="true"]::before {
+  .viewer-wrap-button[aria-pressed="true"]::before,
+  .viewer-minimap-button[aria-pressed="true"]::before {
     border-color: transparent;
   }
 }
 
 .viewer-wrap-icon,
+.viewer-minimap-icon,
 .viewer-zoom-icon {
   position: relative;
   display: block;

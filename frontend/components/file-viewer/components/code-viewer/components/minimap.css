@@ -1,0 +1,59 @@
+:host {
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--minimap-border);
+  border-radius: 10px;
+  /* Denser than the board's map, whose cards show through: here the code
+     below would mix with the bars. */
+  background: rgb(var(--minimap-bg-rgb) / 88%);
+  box-shadow: 0 2px 6px var(--minimap-shadow);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+@supports not (
+    (backdrop-filter: blur(1px)) or
+    (-webkit-backdrop-filter: blur(1px))
+  ) {
+  :host {
+    background: rgb(var(--minimap-bg-rgb) / 95%);
+  }
+}
+
+svg {
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.bar {
+  fill: var(--minimap-bar);
+  opacity: 0.55;
+}
+
+/* Changes have the line numbers' colors: an added row's band across the map,
+   its mark at the left edge and its bar, and a removal's line at the right. */
+.band {
+  fill: var(--diff-added-bg);
+}
+
+.mark {
+  fill: var(--diff-added-text);
+}
+
+.removal {
+  fill: var(--diff-removed-rule);
+}
+
+.view {
+  fill: var(--minimap-view-fill);
+  stroke: var(--minimap-view-stroke);
+  stroke-width: 1.15;
+}

@@ -6,6 +6,7 @@
 }
 
 .code-viewer {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
@@ -63,6 +64,21 @@
   );
 }
 
+/* Code runs left to right in every language, so the map stays over the lines'
+   ends, away from their numbers and first letters. Like what follows the file,
+   it stays out of the scroll area. */
+caffold-code-minimap {
+  --minimap-inset: var(
+    --task-workspace-edge-line,
+    var(--task-workspace-edge-inset, 0.5rem)
+  );
+
+  position: absolute;
+  top: var(--minimap-inset);
+  right: var(--minimap-inset);
+  z-index: 2;
+}
+
 /* What the owner places after the file stays out of the scroll area, so
    lines scrolling sideways and a touch screen's bounce leave it still.
    Without scroll-driven animations it is a row under the code. */
@@ -90,7 +106,6 @@ slot[name="end-room"] {
    after the last line itself. */
 @supports (animation-timeline: view()) and (timeline-scope: --file-end) {
   .code-viewer {
-    position: relative;
     overflow: clip;
     timeline-scope: --file-end;
   }

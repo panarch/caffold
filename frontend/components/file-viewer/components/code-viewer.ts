@@ -1,6 +1,9 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { ActionHintPull } from "#app/action-hints.js";
+import {
+  type ActionHintPull,
+  withActionHintOcclusionRoots,
+} from "#app/action-hints.js";
 import type { LineChanges, SyntaxSpan } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message as translate } from "#app/localization.js";
@@ -19,6 +22,11 @@ import {
 } from "../code-names.js";
 import { syntaxLine } from "../syntax-spans.js";
 import { copy } from "./code-viewer.locale.js";
+import "./code-viewer/components/minimap.js";
+import type {
+  CaffoldCodeMinimap,
+  MinimapMoveDetail,
+} from "./code-viewer/components/minimap.js";
 
 import styles from "./code-viewer.css.js";
 
@@ -51,15 +59,30 @@ export interface ViewerPosition {
   line?: number | string | null;
 }
 
+export interface CodeFitDetail {
+  // Whether every line is in view at once, which leaves nothing to scroll to.
+  fits: boolean;
+}
+
+// The share of the viewer's height the minimap may take.
+const MINIMAP_MAX_SHARE = 0.6;
+
 @customElement("caffold-code-viewer")
 export class CaffoldCodeViewer extends CaffoldElement {
   @property({ attribute: false })
   accessor file: CodeFile | null = null;
+
   @property({ attribute: false })
   accessor position: ViewerPosition | null = null;
+
   // Long lines wrap at the viewer's width instead of scrolling sideways.
   @property({ type: Boolean, reflect: true })
   accessor wrap = false;
+
+  // Whether a file longer than the viewer shows its minimap.
+  @property({ type: Boolean })
+  accessor minimap = false;
+
   // Whether names can be pressed to find their definition and references.
   @property({ attribute: false })
   accessor names: CodeNamesState | null = null;
@@ -74,7 +97,15 @@ export class CaffoldCodeViewer extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly table = new DrawnRef<HTMLDivElement>(this);
+  private readonly map = new DrawnRef<CaffoldCodeMinimap>(this);
+
   private readonly resizes = new ResizeObserver(() => this.keepReadingPlace());
+  // Told apart from `resizes`, since the lines also change height in a viewer
+  // that keeps its size.
+  private readonly layouts = new ResizeObserver(() => this.measureLines());
+  private observedTable: Element | null = null;
+  private fits: boolean | null = null;
+
   // Where the file was last read while it was shown, or the place it was
   // handed off the page. A viewer taken off the page reads 0, so it is kept as
   // the person scrolls.
@@ -83,21 +114,26 @@ export class CaffoldCodeViewer extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     this.resizes.observe(this);
+    this.observeLines();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.resizes.disconnect();
+    this.layouts.disconnect();
+    this.observedTable = null;
   }
 
   override render() {
     if (!this.file) {
       return nothing;
     }
+
     const spans = this.file.syntaxSpans;
-    const lines = this.file.content.split(/\r?\n/);
+    const lines = codeLines(this.file);
     const marks = lineMarks(this.file.lineChanges, lines.length);
     const names = Boolean(this.names);
+
     return html`
       <section class="code-viewer">
         <div
@@ -109,7 +145,7 @@ export class CaffoldCodeViewer extends CaffoldElement {
           })}
           class="code-lines"
           dir="ltr"
-          @scroll=${{ handleEvent: () => this.recordReading(), passive: true }}
+          @scroll=${{ handleEvent: () => this.followScroll(), passive: true }}
           role="region"
           aria-label=${translate(copy.fileContent)}
           style="--code-line-number-columns: ${lineNumberDigits(lines)}ch;"
@@ -142,6 +178,15 @@ export class CaffoldCodeViewer extends CaffoldElement {
           </div>
           <slot name="end-room"><div class="scroll-end-clearance"></div></slot>
         </div>
+        ${
+          this.minimap
+            ? html`<caffold-code-minimap
+                ${drawn(this.map)}
+                @caffold:code-minimap-move=${this.scrollToMapped}
+                @wheel=${{ handleEvent: this.scrollByWheel, passive: true }}
+              ></caffold-code-minimap>`
+            : nothing
+        }
         <slot name="end"><div class="scroll-end-clearance"></div></slot>
         ${names ? this.codeNames.menuTemplate() : nothing}
       </section>
@@ -166,6 +211,11 @@ export class CaffoldCodeViewer extends CaffoldElement {
     } else if (changed.has("wrap")) {
       this.keepReadingPlace();
     }
+
+    this.observeLines();
+    if (changed.has("file") || changed.has("minimap")) {
+      this.measureLines();
+    }
   }
 
   getScrollState() {
@@ -184,7 +234,11 @@ export class CaffoldCodeViewer extends CaffoldElement {
 
   // The names in view, for `G`.
   actionHintScope(pull: ActionHintPull = {}) {
-    return this.codeNames.actionHintScope(pull);
+    const map = this.map.value;
+    return withActionHintOcclusionRoots(
+      this.codeNames.actionHintScope(pull),
+      map && !map.hidden ? [map] : [],
+    );
   }
 
   readingPosition() {
@@ -232,6 +286,106 @@ export class CaffoldCodeViewer extends CaffoldElement {
   // One row for each line, in order.
   private rows() {
     return [...(this.table.value?.children ?? [])] as HTMLElement[];
+  }
+
+  private observeLines() {
+    const scroller = this.scroller;
+    const table = this.table.value ?? null;
+    if (table === this.observedTable) {
+      return;
+    }
+
+    this.layouts.disconnect();
+    this.observedTable = table;
+    if (scroller && table) {
+      this.layouts.observe(scroller);
+      this.layouts.observe(table);
+    }
+  }
+
+  // Whether the lines fit follows from the lines as the browser laid them out.
+  // Off the page they have no layout.
+  private measureLines() {
+    const scroller = this.scroller;
+    if (!this.file || !scroller?.getClientRects().length) {
+      return;
+    }
+
+    const fits = this.linesHeight <= scroller.clientHeight;
+    if (fits !== this.fits) {
+      this.fits = fits;
+      this.dispatchEvent(
+        new CustomEvent<CodeFitDetail>("caffold:code-fit", {
+          detail: { fits },
+        }),
+      );
+    }
+
+    this.drawMinimap(this.file, scroller, fits);
+  }
+
+  private drawMinimap(file: CodeFile, scroller: HTMLElement, fits: boolean) {
+    const map = this.map.value;
+    if (!map) {
+      return;
+    }
+
+    map.hidden = fits;
+    if (fits) {
+      return;
+    }
+
+    const texts = codeLines(file);
+    const { added } = lineMarks(file.lineChanges, texts.length);
+    const lineHeight = Number.parseFloat(getComputedStyle(scroller).lineHeight);
+    const lines = this.rows().map((row, index) => ({
+      text: texts[index],
+      rows: Math.round(row.offsetHeight / lineHeight),
+      added: added.has(index + 1),
+    }));
+
+    const removedAfter = file.lineChanges?.removedAfter ?? [];
+    map.draw(lines, removedAfter, scroller.clientHeight * MINIMAP_MAX_SHARE);
+    this.followMinimap();
+  }
+
+  private followScroll() {
+    this.recordReading();
+    this.followMinimap();
+  }
+
+  private followMinimap() {
+    const map = this.map.value;
+    const scroller = this.scroller;
+    if (!map || map.hidden || !scroller) {
+      return;
+    }
+
+    const height = this.linesHeight;
+    const progress = scroller.scrollTop / (height - scroller.clientHeight);
+
+    map.follow({
+      progress: Math.min(1, Math.max(0, progress)),
+      share: scroller.clientHeight / height,
+    });
+  }
+
+  private scrollToMapped(event: CustomEvent<MinimapMoveDetail>) {
+    const scroller = this.scroller;
+    if (scroller) {
+      scroller.scrollTop =
+        event.detail.progress * (this.linesHeight - scroller.clientHeight);
+    }
+  }
+
+  // The map lies over what scrolls, not inside it.
+  private readonly scrollByWheel = (event: WheelEvent) => {
+    this.scroller?.scrollBy(event.deltaX, event.deltaY);
+  };
+
+  // The lines alone, without the room after the last one.
+  private get linesHeight() {
+    return this.table.value?.offsetHeight ?? 0;
   }
 
   private captureScroll(): CodePosition | null {
@@ -282,6 +436,10 @@ export class CaffoldCodeViewer extends CaffoldElement {
       this.readingScroll = this.captureScroll();
     }
   }
+}
+
+function codeLines(file: CodeFile) {
+  return file.content.split(/\r?\n/);
 }
 
 // The rows a file's changes mark: each added line, and for each place lines
@@ -346,5 +504,9 @@ function monospaceColumns(text: string) {
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-code-viewer": CaffoldCodeViewer;
+  }
+
+  interface HTMLElementEventMap {
+    "caffold:code-fit": CustomEvent<CodeFitDetail>;
   }
 }

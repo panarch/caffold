@@ -284,6 +284,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       .querySelector("caffold-file-details")
       .shadowRoot.querySelector(".file-details-button");
     const viewerWrap = viewerHeader.querySelector(".viewer-wrap-button");
+    const viewerMinimap = viewerHeader.querySelector(".viewer-minimap-button");
     const viewerAxis = viewerHeader.querySelector(".viewer-change-control");
     const visualBounds = (element, pseudo) => {
       const rect = element.getBoundingClientRect();
@@ -295,6 +296,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
     };
     const viewerInfoBounds = visualBounds(viewerInfo, "::before");
     const viewerWrapBounds = visualBounds(viewerWrap, "::before");
+    const viewerMinimapBounds = visualBounds(viewerMinimap, "::before");
     return {
       // The file's details end its header as the Task's end the Detail
       // header.
@@ -312,9 +314,10 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
           viewerInfo.getBoundingClientRect().left,
       wrapWidth: viewerWrapBounds.right - viewerWrapBounds.left,
       infoWidth: viewerInfoBounds.right - viewerInfoBounds.left,
-      // The file's representations, Wrap, and its details stand as far
-      // apart as the Detail header's terminal and Task details buttons.
-      viewerButtonGap: viewerInfoBounds.left - viewerWrapBounds.right,
+      // The file's representations, Wrap, Minimap, and its details stand as
+      // far apart as the Detail header's terminal and Task details buttons.
+      viewerWrapGap: viewerMinimapBounds.left - viewerWrapBounds.right,
+      viewerMinimapGap: viewerInfoBounds.left - viewerMinimapBounds.right,
       viewerAxisGap:
         viewerWrapBounds.left - viewerAxis.getBoundingClientRect().right,
       headerButtonGap:
@@ -340,7 +343,8 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   expect(after.titleClear).toBe(true);
   expect(after.wrapWidth).toBeCloseTo(after.infoWidth, 1);
   expect(after.headerButtonGap).toBeGreaterThan(0);
-  expect(Math.abs(after.viewerButtonGap - after.headerButtonGap)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.viewerWrapGap - after.headerButtonGap)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.viewerMinimapGap - after.headerButtonGap)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.viewerAxisGap - after.headerButtonGap)).toBeLessThanOrEqual(1);
 });
 
