@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const surface = "caffold-settings-previews-page";
+const proxyPortCard = "caffold-settings-preview-proxy-port";
+const removeProxyPort = "Delete the custom HTTPS port?";
 const localUrl = "http://localhost:5241";
 const remoteUrl = "https://studio.long-tailnet-name.ts.net:8459";
 
@@ -223,18 +225,230 @@ test("Web Previews keeps registered items when the listener is unavailable",
     await page.goto("/settings/previews");
     const view = page.locator(surface);
     await expect(view.getByText("Registered web previews (4)")).toBeVisible();
-    await expect(view.locator("dd")).toHaveText(["Unavailable", "Unavailable", "Unavailable"]);
+    await expect(view.locator("header dd")).toHaveText(["Unavailable", "Unavailable", "Unavailable"]);
     await expect(view.locator("a, caffold-copy-value")).toHaveCount(0);
     await expect(view.getByRole("button", { name: /Delete/ })).toHaveCount(4);
   });
+
+test("saving a custom HTTPS port gives the previews the address of the person's proxy",
+  { tag: "@server-changes" }, async ({ page }) => {
+    const row = item(1, "Week");
+    const proxyUrl = `https://caffold.example.test:7443/${row.previewId}/`;
+    const saves = await serveProxyPort(page, null);
+    await page.route("**/api/previews", (route) => route.fulfill({ json: {
+      server: { localUrl, remote: { state: "off" } },
+      groups: [{
+        kind: "bot", id: "planner", name: "Planner",
+        items: [{ ...row, url: saves.at(-1)?.previewProxyPort ? proxyUrl : null }],
+      }],
+    } }));
+    await page.goto("/settings/previews");
+
+    const card = page.locator(proxyPortCard);
+    const field = card.getByRole("textbox", { name: "Custom HTTPS port" });
+    const save = card.getByRole("button", { name: "Save" });
+    const remove = card.getByRole("button", { name: removeProxyPort });
+    await expect(field).toHaveAttribute("placeholder", "Not set");
+    await expect(save).toBeDisabled();
+    await expect(remove).toBeHidden();
+    await expect(page.locator(surface).getByText(/Link unavailable/)).toBeVisible();
+
+    await expect(card.locator("dd")).toHaveText([
+      "https://caffold.example.com",
+      "https://caffold.example.com:9443",
+    ]);
+    await field.fill(" 7443 ");
+    await expect(card.locator("dd").last()).toHaveText("https://caffold.example.com:7443");
+    await save.click();
+
+    await expect(field).toHaveValue("7443");
+    await expect(save).toBeDisabled();
+    await expect(remove).toBeVisible();
+    await expect(page.locator(surface).getByRole("link", { name: "Week" })).toHaveAttribute("href", proxyUrl);
+    expect(saves).toEqual([{ previewProxyPort: 7443 }]);
+  });
+
+test("deleting the custom HTTPS port or saving it empty asks first",
+  { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+    const saves = await serveProxyPort(page, 9443);
+    await page.route("**/api/previews", (route) => route.fulfill({ json: catalog() }));
+    await page.goto("/settings/previews");
+
+    const card = page.locator(proxyPortCard);
+    const field = card.getByRole("textbox", { name: "Custom HTTPS port" });
+    const save = card.getByRole("button", { name: "Save" });
+    const remove = card.getByRole("button", { name: removeProxyPort });
+    const confirm = formDialog(page, { name: removeProxyPort });
+
+    await field.fill("");
+    await save.click();
+    await expect(formDialogWindow(confirm)).toBeFocused();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(save).toBeFocused();
+    await expect(field).toHaveValue("");
+
+    await remove.click();
+    await expect(formDialogWindow(confirm)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(remove).toBeFocused();
+    expect(saves).toEqual([]);
+
+    await remove.click();
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await expect(formDialogWindow(confirm)).toBeHidden();
+    await expect(remove).toBeHidden();
+    await expect(field).toHaveValue("");
+    await expect(save).toBeDisabled();
+    await expect(page.locator(`${surface} .settings-content-scroll`)).toBeFocused();
+    expect(saves).toEqual([{ previewProxyPort: null }]);
+  });
+
+test("a value that is not a port is explained and never sent",
+  { tag: "@server-steady" }, async ({ page }) => {
+    const saves = await serveProxyPort(page, null);
+    await page.route("**/api/previews", (route) => route.fulfill({ json: catalog() }));
+    await page.goto("/settings/previews");
+
+    const card = page.locator(proxyPortCard);
+    const field = card.getByRole("textbox", { name: "Custom HTTPS port" });
+    for (const typed of ["0", "65536", "9443a", "-1"]) {
+      await field.fill(typed);
+      await expect(card.getByRole("alert")).toBeHidden();
+      await field.press("Enter");
+      await expect(card.getByRole("alert")).toHaveText("Enter a number from 1 to 65535.");
+    }
+    await expect(field).toHaveValue("-1");
+    expect(saves).toEqual([]);
+  });
+
+test("a port the server did not save stays typed and can be saved again",
+  { tag: "@server-changes" }, async ({ page }) => {
+    let refused = true;
+    const saves = await serveProxyPort(page, 9443, () => refused);
+    await page.route("**/api/previews", (route) => route.fulfill({ json: catalog() }));
+    await page.goto("/settings/previews");
+
+    const card = page.locator(proxyPortCard);
+    const field = card.getByRole("textbox", { name: "Custom HTTPS port" });
+    const remove = card.getByRole("button", { name: removeProxyPort });
+    const confirm = formDialog(page, { name: removeProxyPort });
+
+    await remove.click();
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await expect(card.getByRole("alert")).toHaveText("disk is full");
+    await expect(formDialogWindow(confirm)).toBeHidden();
+    await expect(remove).toBeFocused();
+    await expect(field).toHaveValue("9443");
+
+    await field.fill("7443");
+    await field.press("Enter");
+    await expect(card.getByRole("alert")).toHaveText("disk is full");
+    await expect(field).toHaveValue("7443");
+
+    refused = false;
+    await field.press("Enter");
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(card.getByRole("alert")).toBeHidden();
+    expect(saves).toEqual([
+      { previewProxyPort: null },
+      { previewProxyPort: 7443 },
+      { previewProxyPort: 7443 },
+    ]);
+  });
+
+test("Action Hints reach the custom HTTPS port, its buttons and its confirmation",
+  { tag: "@server-steady" }, async ({ page }) => {
+    await serveProxyPort(page, 9443);
+    await page.route("**/api/previews", (route) => route.fulfill({ json: catalog() }));
+    await page.goto("/settings/previews");
+    const card = page.locator(proxyPortCard);
+    const field = card.getByRole("textbox", { name: "Custom HTTPS port" });
+    await activateActionHint(page, /(^|— )Custom HTTPS port$/);
+    await expect(field).toBeFocused();
+    await field.fill("7443");
+
+    const hints = await enterActionHints(page);
+    await expect(hints.getByLabel(/— Save$/)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await activateActionHint(page, removeProxyPort);
+    const confirm = formDialog(page, { name: removeProxyPort });
+    await expect(formDialogWindow(confirm)).toBeFocused();
+    await page.keyboard.press("f");
+    const dialogHints = confirm.locator("caffold-action-hint-dialog > dialog:modal");
+    await expect(dialogHints.getByLabel(/— Delete$/)).toBeVisible();
+    await expect(dialogHints.getByLabel(/— Cancel$/)).toBeVisible();
+  });
+
+test("the custom HTTPS port card fits every width and language direction",
+  { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+    await page.route("**/api/previews", (route) => route.fulfill({ json: catalog() }));
+    const setLanguage = await openLocalizedPreviews(page);
+    const card = page.locator(proxyPortCard);
+
+    for (const locale of ["ko", "de", "ar"]) {
+      await setLanguage(locale);
+      const layout = await card.evaluate((host) => {
+        const root = host.shadowRoot;
+        const box = (selector) => root.querySelector(selector).getBoundingClientRect();
+        const card = box("caffold-settings-action-card");
+        const field = box("input");
+        const [save, remove] = [...root.querySelectorAll("form button")]
+          .map((button) => button.getBoundingClientRect());
+        const clipped = [...root.querySelectorAll("p, input, form button")]
+          .filter((element) => element.scrollWidth > element.clientWidth + 1).length;
+        return {
+          clipped,
+          inside: [field, save, remove].every(
+            (control) => control.left >= card.left && control.right <= card.right,
+          ),
+          buttonsTogether: save.top === remove.top,
+          // They wrap apart where the field would drop below 8rem.
+          oneHeightOnOneLine: field.bottom <= save.top || field.height === save.height,
+        };
+      });
+      expect(layout, locale).toEqual({
+        clipped: 0,
+        inside: true,
+        buttonsTogether: true,
+        oneHeightOnOneLine: true,
+      });
+      await captureReviewScreenshot(page, testInfo, `settings-preview-proxy-port-${locale}`);
+    }
+  });
+
+// Serves the saved port, and returns what the page asked to save.
+async function serveProxyPort(page, previewProxyPort, refuse = () => false) {
+  const saves = [];
+  await page.route("**/api/server/settings", (route) => {
+    const request = route.request();
+    if (request.method() === "PATCH") {
+      saves.push(request.postDataJSON());
+      if (refuse()) {
+        return route.fulfill({
+          status: 500,
+          json: { error: { code: "internal", message: "disk is full" } },
+        });
+      }
+      ({ previewProxyPort } = request.postDataJSON());
+    }
+    return route.fulfill({ json: {
+      name: "Caffold", icon: "default", icons: [], displayLocale: "en", previewProxyPort,
+    } });
+  });
+  return saves;
+}
 
 async function openLocalizedPreviews(page) {
   // The live connection can refresh the host language after the dialog opens.
   // Give every read the selected language, including that late refresh.
   let displayLocale = "en";
-  await page.route("**/api/server/settings", (route) =>
-    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } }),
-  );
+  await page.route("**/api/server/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: {
+      name: "Caffold", icon: "default", icons: [], displayLocale, previewProxyPort: 65535,
+    } });
+  });
 
   await page.goto("/settings/previews");
   await waitForInitialRoute(page);

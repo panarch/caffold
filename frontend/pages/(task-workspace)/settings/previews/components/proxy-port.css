@@ -1,0 +1,54 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+/* The gap between the description and the field is the same with a message
+   between them. */
+caffold-settings-alert,
+form {
+  margin-block: var(--interface-space-4) 0;
+}
+
+/* As on the Claude page: the field grows, the buttons keep their labels'
+   width, and they move to the next line as one group. */
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--interface-space-4);
+  min-width: 0;
+}
+
+input {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: var(--settings-page-action-size);
+  padding: 0 var(--interface-control-padding-inline);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--settings-text-size);
+}
+
+input:focus-visible {
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+input:disabled {
+  color: var(--disabled-text);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--interface-space-4);
+  margin-inline-start: auto;
+}
+
+.settings-button[hidden] {
+  display: none;
+}

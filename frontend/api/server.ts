@@ -23,18 +23,21 @@ export interface HostSettings {
   icon: string;
   icons: { id: string; label: string }[];
   displayLocale: DisplayLocale | null;
+  /** The external port where the person's own HTTPS proxy serves web previews. */
+  previewProxyPort: number | null;
 }
 
 export async function getServerSettings() {
   return requestJson<HostSettings>("/api/server/settings");
 }
 
-/** Changes the fields given; the server keeps the rest. */
+/** Changes the fields given; the server keeps the rest. Null clears the port. */
 export async function updateServerSettings(changes: {
   name?: string;
   icon?: string;
   displayLocale?: DisplayLocale;
   initialDisplayLocale?: DisplayLocale;
+  previewProxyPort?: number | null;
 }) {
   return requestJson<HostSettings>(
     "/api/server/settings",

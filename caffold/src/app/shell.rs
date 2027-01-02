@@ -10,7 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value as JsonValue;
 use sha2::{Digest, Sha256};
 
@@ -142,6 +142,13 @@ struct UpdateServerSettingsRequest {
     initial_display_locale: Option<String>,
     name: Option<String>,
     icon: Option<String>,
+    /// An explicit null clears it.
+    #[serde(default, deserialize_with = "nullable")]
+    preview_proxy_port: Option<Option<i64>>,
+}
+
+fn nullable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 /// The server's settings and the icons Settings offers, in their order.
@@ -152,6 +159,7 @@ struct ServerSettingsResponse {
     name: String,
     icon: ServerIcon,
     icons: Vec<ServerIconChoice>,
+    preview_proxy_port: Option<u16>,
 }
 
 #[derive(Debug, Serialize)]
@@ -259,7 +267,12 @@ async fn update_server_settings(
     };
     state
         .server_settings
-        .update(request.name.as_deref(), request.icon.as_deref(), locale)
+        .update(
+            request.name.as_deref(),
+            request.icon.as_deref(),
+            locale,
+            request.preview_proxy_port,
+        )
         .map(settings_response)
         .map_err(server_settings_error)
 }
@@ -276,6 +289,7 @@ fn settings_response(settings: ServerSettings) -> Json<ServerSettingsResponse> {
                 label: icon.label(),
             })
             .collect(),
+        preview_proxy_port: settings.preview_proxy_port,
     })
 }
 
@@ -291,6 +305,10 @@ fn server_settings_error(error: ServerSettingsError) -> ApiError {
         },
         ServerSettingsError::UnknownIcon => ApiError::BadRequest {
             code: "invalid_server_icon",
+            message: error.to_string(),
+        },
+        ServerSettingsError::InvalidPreviewProxyPort => ApiError::BadRequest {
+            code: "invalid_preview_proxy_port",
             message: error.to_string(),
         },
         ServerSettingsError::Read(_)
@@ -492,6 +510,7 @@ mod tests {
             name: "Caffold & Mac Studio".to_string(),
             icon: ServerIcon::Sky,
             display_locale: None,
+            preview_proxy_port: None,
         });
         assert!(index.contains("<title>Caffold &amp; Mac Studio</title>"));
         assert!(index.contains("content=\"Caffold &amp; Mac Studio\""));
@@ -505,6 +524,7 @@ mod tests {
                 name: "Caffold Studio".to_string(),
                 icon: ServerIcon::Gold,
                 display_locale: None,
+                preview_proxy_port: None,
             })
             .unwrap(),
         )
@@ -549,7 +569,7 @@ mod tests {
 
         state
             .server_settings
-            .update(Some("Caffold Linux"), Some("lime"), None)
+            .update(Some("Caffold Linux"), Some("lime"), None, None)
             .unwrap();
 
         let Json(health) = health(State(state)).await;
@@ -802,6 +822,35 @@ mod tests {
         let settings = settings_request(&router, "GET", None).await.1;
         assert_eq!(settings["name"], "Caffold");
         assert_eq!(settings["icon"], "default");
+    }
+
+    #[tokio::test]
+    async fn the_preview_proxy_port_changes_only_when_sent_and_null_clears_it() {
+        let (_root, router) = shell_router();
+        let port = |settings: (StatusCode, JsonValue)| {
+            assert_eq!(settings.0, StatusCode::OK);
+            settings.1["previewProxyPort"].clone()
+        };
+        let patch = |json| settings_request(&router, "PATCH", Some(json));
+
+        assert_eq!(
+            port(settings_request(&router, "GET", None).await),
+            JsonValue::Null
+        );
+        assert_eq!(port(patch(r#"{"previewProxyPort":9443}"#).await), 9443);
+        assert_eq!(port(patch(r#"{"icon":"violet"}"#).await), 9443);
+
+        let (status, error) = patch(r#"{"icon":"red","previewProxyPort":65536}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["error"]["code"], "invalid_preview_proxy_port");
+        let kept = settings_request(&router, "GET", None).await;
+        assert_eq!(kept.1["icon"], "violet");
+        assert_eq!(port(kept), 9443);
+
+        assert_eq!(
+            port(patch(r#"{"previewProxyPort":null}"#).await),
+            JsonValue::Null
+        );
     }
 
     #[test]

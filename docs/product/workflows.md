@@ -430,14 +430,17 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-Open the same conversation link locally or through Tailscale Serve. Like
-a title in [Web Previews](ui-surfaces.md#web-previews), the link requests a
-separate window so the conversation stays open. It keeps the requested page,
-query and position within the page. If Caffold cannot find the preview or
-get its address, the message explains why beside the link text.
+Open the same conversation link locally, through Tailscale Serve, or through
+your own HTTPS proxy. Like a title in [Web Previews](ui-surfaces.md#web-previews),
+the link requests a separate window so the conversation stays open. It keeps the
+requested page, query and position within the page. If Caffold cannot find the
+preview or get its address, the message explains why beside the link text.
 For an older link with a fixed hostname, open the preview from the list.
-A custom HTTPS address for the app does not automatically provide a web
-preview URL.
+
+Your own HTTPS proxy needs a second external port for web previews, on the same
+hostname as Caffold. Connect it to the local address in **Settings → Web
+Previews**, then save that port there under **Custom HTTPS port**. See the
+[proxy requirements](../architecture/security-and-approvals.md#trust-boundary).
 
 To find or remove a web preview without remembering which conversation created it,
 open **Settings → Web Previews**. A link forwarded to another Bot still belongs to the conversation
