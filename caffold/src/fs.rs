@@ -3,7 +3,7 @@ mod read;
 mod syntax;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     env, fs, io,
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -484,14 +484,14 @@ impl RootedFs {
     pub fn git_status(&self, requested_path: &str) -> Result<GitStatusResponse, FsError> {
         let repository = self.repository_for_request(requested_path)?;
         let repository_info = self.git_info_for_repository(&repository)?;
-        let entries =
+        let mut entries =
             git::status_entries(&repository).ok_or_else(|| FsError::GitCommandFailed {
                 action: "read status",
                 path: requested_path.to_string(),
             })?;
 
-        // Status lists the files and how they are staged; each file's letter
-        // is its change since the last commit, which its diff shows.
+        // Status supplies staging information. Each file's letter describes
+        // its change since the last commit, which its diff shows.
         let base = diff_base(&repository, "HEAD", requested_path)?;
         let changes = git::changed_files(&repository, &base)
             .ok_or_else(|| FsError::GitCommandFailed {
@@ -501,6 +501,7 @@ impl RootedFs {
             .into_iter()
             .map(|file| (file.repo_relative_path, file.status))
             .collect::<HashMap<_, _>>();
+        include_split_rename_deletions(&mut entries, &changes);
 
         let untracked = entries
             .iter()
@@ -1271,6 +1272,41 @@ fn normalize_relative_path(requested_path: &str) -> Result<PathBuf, FsError> {
     Ok(normalized)
 }
 
+// Editing a staged rename can leave too little in common for the diff
+// against HEAD to pair the paths. The source deletion is already staged.
+fn include_split_rename_deletions(
+    entries: &mut Vec<git::StatusEntry>,
+    changes: &HashMap<String, String>,
+) {
+    let letter = |path: &str| changes.get(path).map(String::as_str);
+    let mut missing = BTreeSet::new();
+    for entry in entries.iter_mut() {
+        if let Some(source) = entry.staged_rename_from.take()
+            && letter(&entry.repo_relative_path) == Some("A")
+            && letter(&source) == Some("D")
+        {
+            missing.insert(source);
+        }
+    }
+    if missing.is_empty() {
+        return;
+    }
+
+    // A file recreated at the old path has its own status entry.
+    for entry in entries.iter() {
+        missing.remove(&entry.repo_relative_path);
+    }
+    for repo_relative_path in missing {
+        entries.push(git::StatusEntry {
+            repo_relative_path,
+            staged_rename_from: None,
+            staged: true,
+            unstaged: false,
+            untracked: false,
+        });
+    }
+}
+
 fn git_change_category(entry: &git::StatusEntry) -> GitChangeCategory {
     if entry.untracked {
         GitChangeCategory::Untracked
@@ -1674,6 +1710,118 @@ mod tests {
         assert_eq!(file.repo_relative_path, "caffold/new.rs");
         assert_eq!(file.status, "R");
         assert_eq!(file.category, GitChangeCategory::Staged);
+
+        fs::write(repo.join("caffold/new.rs"), "unchanged\nedit\n").unwrap();
+        let status = rooted.git_status("").unwrap();
+        assert_eq!(status.files.len(), 1, "{:?}", status.files);
+        let file = &status.files[0];
+        assert_eq!(file.repo_relative_path, "caffold/new.rs");
+        assert_eq!(file.status, "R");
+        assert_eq!(file.category, GitChangeCategory::Unstaged);
+    }
+
+    #[test]
+    fn working_tree_keeps_the_staged_deletion_when_a_rename_splits_since_head() {
+        if !git_is_available() {
+            return;
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        stage_rename_then_rewrite_destination(&repo);
+
+        let rooted = RootedFs::new(temp.path()).unwrap();
+        let status = rooted.git_status("repo").unwrap();
+        assert_eq!(status.files.len(), 2, "{:?}", status.files);
+        assert_eq!((status.additions, status.deletions), (60, 20));
+
+        let old = status
+            .files
+            .iter()
+            .find(|file| file.repo_relative_path == "old.txt")
+            .unwrap();
+        assert_eq!(old.path, "repo/old.txt");
+        assert_eq!(old.status, "D");
+        assert_eq!(old.category, GitChangeCategory::Staged);
+        assert!(old.staged && !old.unstaged && !old.untracked);
+
+        let new = status
+            .files
+            .iter()
+            .find(|file| file.repo_relative_path == "new.txt")
+            .unwrap();
+        assert_eq!(new.status, "A");
+        assert_eq!(new.category, GitChangeCategory::Unstaged);
+        assert!(new.staged && new.unstaged && !new.untracked);
+
+        let deletion = rooted.git_diff("repo", &old.path, "HEAD").unwrap();
+        let addition = rooted.git_diff("repo", &new.path, "HEAD").unwrap();
+        assert_eq!(
+            (deletion.additions, deletion.deletions),
+            (Some(0), Some(20))
+        );
+        assert_eq!(
+            (addition.additions, addition.deletions),
+            (Some(60), Some(0))
+        );
+
+        git(&repo, &["add", "new.txt"]);
+        let restaged = rooted.git_status("repo").unwrap();
+        assert_eq!(restaged.files.len(), 2);
+        assert!(restaged.files.contains(old));
+        assert!(restaged.files.iter().any(|file| file.path == new.path
+            && file.status == "A"
+            && file.category == GitChangeCategory::Staged));
+    }
+
+    #[test]
+    fn working_tree_omits_the_source_when_head_pairs_it_with_another_destination() {
+        if !git_is_available() {
+            return;
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path();
+        stage_rename_then_rewrite_destination(repo);
+        fs::write(repo.join("other.txt"), "original\n".repeat(20)).unwrap();
+        git(repo, &["add", "-N", "other.txt"]);
+
+        let status = RootedFs::new(repo).unwrap().git_status("").unwrap();
+        let mut files = status
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.status.as_str()))
+            .collect::<Vec<_>>();
+        files.sort_unstable();
+        assert_eq!(files, [("new.txt", "A"), ("other.txt", "R")]);
+    }
+
+    #[test]
+    fn working_tree_lists_a_recreated_rename_source_only_once() {
+        if !git_is_available() {
+            return;
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path();
+        stage_rename_then_rewrite_destination(repo);
+        fs::write(repo.join("old.txt"), "untracked\n").unwrap();
+
+        let status = RootedFs::new(repo).unwrap().git_status("").unwrap();
+        let mut old = status.files.iter().filter(|file| file.path == "old.txt");
+        assert_eq!(old.next().unwrap().category, GitChangeCategory::Untracked);
+        assert!(old.next().is_none());
+    }
+
+    fn stage_rename_then_rewrite_destination(repo: &Path) {
+        git(repo, &["init"]);
+        git(repo, &["config", "status.renames", "true"]);
+        fs::write(repo.join("old.txt"), "original\n".repeat(20)).unwrap();
+        git(repo, &["add", "old.txt"]);
+        commit(repo, "Add original file");
+        git(repo, &["mv", "old.txt", "new.txt"]);
+        fs::write(repo.join("new.txt"), "replacement\n".repeat(60)).unwrap();
     }
 
     #[test]

@@ -35,6 +35,7 @@ pub(crate) struct RepositoryMetadataPaths {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StatusEntry {
     pub repo_relative_path: String,
+    pub staged_rename_from: Option<String>,
     pub staged: bool,
     pub unstaged: bool,
     pub untracked: bool,
@@ -1252,12 +1253,22 @@ fn parse_status_entries(output: &[u8]) -> Vec<StatusEntry> {
         let unstaged = record[1] as char;
         let repo_relative_path = String::from_utf8_lossy(&record[3..]).into_owned();
 
-        if matches!(staged, 'R' | 'C') || matches!(unstaged, 'R' | 'C') {
-            let _old_path = records.next();
-        }
+        // Porcelain -z puts the source after the destination for both moves
+        // and copies. Only a move in the index stages a deletion there.
+        let staged_rename_from = match (staged, unstaged) {
+            ('R', _) => records
+                .next()
+                .map(|path| String::from_utf8_lossy(path).into_owned()),
+            ('C', _) | (_, 'R' | 'C') => {
+                records.next();
+                None
+            }
+            _ => None,
+        };
 
         entries.push(StatusEntry {
             repo_relative_path,
+            staged_rename_from,
             staged: staged != ' ' && staged != '?',
             unstaged: unstaged != ' ' && unstaged != '?',
             untracked: staged == '?' && unstaged == '?',
@@ -1658,18 +1669,35 @@ mod tests {
             vec![
                 StatusEntry {
                     repo_relative_path: "src/main.rs".to_string(),
+                    staged_rename_from: None,
                     staged: false,
                     unstaged: true,
                     untracked: false,
                 },
                 StatusEntry {
                     repo_relative_path: "notes/todo.md".to_string(),
+                    staged_rename_from: None,
                     staged: false,
                     unstaged: false,
                     untracked: true,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn porcelain_keeps_the_source_only_for_a_staged_rename() {
+        let entries =
+            parse_status_entries(b"RM moved.rs\0old name.rs\0 R renamed.rs\0old.rs\0 M next.rs\0");
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].repo_relative_path, "moved.rs");
+        assert_eq!(
+            entries[0].staged_rename_from.as_deref(),
+            Some("old name.rs")
+        );
+        assert_eq!(entries[1].repo_relative_path, "renamed.rs");
+        assert_eq!(entries[1].staged_rename_from, None);
+        assert_eq!(entries[2].repo_relative_path, "next.rs");
     }
 
     #[test]
@@ -1682,6 +1710,11 @@ mod tests {
             .map(|entry| entry.repo_relative_path.as_str())
             .collect();
         assert_eq!(paths, ["staged.rs", "unstaged.rs", "next.rs"]);
+        assert!(
+            entries
+                .iter()
+                .all(|entry| entry.staged_rename_from.is_none())
+        );
     }
 
     #[test]
