@@ -3388,6 +3388,16 @@ it connects; the one whose Wrap is pressed stores the new choice and sends
 `caffold:file-viewer-wrap-change` on `window`, and every connected file viewer
 follows it, those Git and GitHub keep hidden included.
 
+Source offers Minimap after Wrap. Its choice is kept and followed the same way,
+as `caffold:file-viewer-minimap` and `caffold:file-viewer-minimap-change`, and
+reaches `caffold-code-viewer` as `minimap`. The code viewer lays
+`caffold-code-minimap` over its scroll area and hands it the rows as the browser
+laid them out, with the places lines were removed between them, again whenever
+wrapping, the width, or the font changes the rows' height. From the same
+measurement it sends `caffold:code-fit`, and the file viewer disables Minimap
+while every row is in view. A diff has no minimap. Where Source is a choice
+beside it, its header keeps the button, disabled, so the choices stay in place.
+
 The previews of a picture, a PDF, a Word document, a PowerPoint deck, and a
 Hangul document offer Zoom in the same place in the header; a workbook, an
 audio file, and a video have none. The file viewer owns the choice as a
@@ -4159,12 +4169,12 @@ both themes: the body, its header, the navigation pane, then what floats. A
 menu or dialog is lightest of all. Controls are translucent tints, so they suit
 any layer. The lines between layers, `--layer-line` and `--raised-border`, stay
 in the layout unpainted; forced colors and `prefers-contrast: more` show them.
-Inputs, selectable cards, and the board's minimap, which cards of its own color
-pass under, keep a visible border. The follow-up Composer, the current plan, the
-workspace tabs, and the floating conversation's card have 14px corners; board
-cards, the minimap, menus, and dialogs have 10px ones. The tabs are the
-exception where they have fully rounded ends: along the bottom of an iPhone or
-iPad, and in an iPhone Duo's strip.
+Inputs, selectable cards, and the minimaps of the board and Source, which cards
+and code pass under, keep a visible border. The follow-up Composer, the current
+plan, the workspace tabs, and the floating conversation's card have 14px
+corners; board cards, the minimaps, menus, and dialogs have 10px ones. The tabs
+are the exception where they have fully rounded ends: along the bottom of an
+iPhone or iPad, and in an iPhone Duo's strip.
 
 Up to 640px every screen's header has the navigation pane's color, and the
 status bar continues it. `index.html` declares `theme-color` for that width and

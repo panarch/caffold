@@ -32,9 +32,11 @@ function scrolledViewer({ heights = [20, 60, 20, 20], onPage = true } = {}) {
       return { top, bottom: top + heights[index], height: heights[index] };
     },
   }));
+  const table = { children: rows };
   const owner = elementStandIn(viewer, {
     scrollport: { value: scroller },
-    table: { value: { children: rows } },
+    table: { value: table },
+    observedTable: table,
     readingScroll: null,
   });
   return { owner, scroller, heights };

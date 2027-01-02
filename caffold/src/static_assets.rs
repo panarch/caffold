@@ -4904,6 +4904,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/components/code-viewer.js"
         )))),
+        "components/file-viewer/components/code-viewer/components/minimap.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/code-viewer/components/minimap.css.js"
+            ))))
+        }
+        "components/file-viewer/components/code-viewer/components/minimap.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/code-viewer/components/minimap.js"
+            ))))
+        }
+        "components/file-viewer/components/code-viewer/components/minimap/bars.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/code-viewer/components/minimap/bars.js"
+            ))))
+        }
         "components/file-viewer/components/diff-viewer.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/components/diff-viewer.css.js"
@@ -5433,6 +5451,7 @@ mod tests {
             "components/file-viewer/components/audio-viewer.css",
             "components/file-viewer/components/code-name-menu.css",
             "components/file-viewer/components/code-viewer.css",
+            "components/file-viewer/components/code-viewer/components/minimap.css",
             "components/file-viewer/components/diff-viewer.css",
             "components/file-viewer/components/video-viewer.css",
             "components/file-viewer/components/visual-diff.css",
@@ -5800,6 +5819,7 @@ mod tests {
             "components/file-viewer/code-names.js",
             "components/file-viewer/components/audio-viewer.js",
             "components/file-viewer/components/code-name-menu.js",
+            "components/file-viewer/components/code-viewer/components/minimap.js",
             "components/file-viewer/components/video-viewer.js",
             "components/file-viewer/components/visual-diff/difference.js",
             "components/file-viewer/components/zoom-control.js",

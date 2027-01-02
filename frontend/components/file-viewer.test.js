@@ -205,35 +205,41 @@ test("opens source or a diff where its owner kept it, and ignores another kind o
   assert.deepEqual(owner.state.position, { scroll: kept, line: undefined });
 });
 
-test("keeps Wrap as the device's choice and tells every file viewer on the page", () => {
-  const stored = new Map();
-  const sent = [];
-  let storageWorks = true;
-  globalThis.window = {
-    localStorage: {
-      setItem(key, value) {
-        if (!storageWorks) {
-          throw new Error("storage unavailable");
-        }
-        stored.set(key, value);
+for (const [name, toggle, field] of [
+  ["Wrap", fileViewer.toggleWrap, "wrap"],
+  ["Minimap", fileViewer.toggleMinimap, "minimap"],
+]) {
+  test(`keeps ${name} as the device's choice and tells every file viewer on the page`, () => {
+    const key = `caffold:file-viewer-${field}`;
+    const stored = new Map();
+    const sent = [];
+    let storageWorks = true;
+    globalThis.window = {
+      localStorage: {
+        setItem(key, value) {
+          if (!storageWorks) {
+            throw new Error("storage unavailable");
+          }
+          stored.set(key, value);
+        },
       },
-    },
-    dispatchEvent: (event) => sent.push(event),
-  };
-  const owner = elementStandIn(fileViewer, { wrap: false });
+      dispatchEvent: (event) => sent.push(event),
+    };
+    const owner = elementStandIn(fileViewer, { [field]: false });
 
-  fileViewer.toggleWrap.call(owner);
-  assert.equal(stored.get("caffold:file-viewer-wrap"), "true");
-  assert.equal(sent[0].type, "caffold:file-viewer-wrap-change");
-  assert.deepEqual(sent[0].detail, { wrap: true });
-  assert.equal(owner.wrap, false, "the viewer follows the event like the rest");
+    toggle.call(owner);
+    assert.equal(stored.get(key), "true");
+    assert.equal(sent[0].type, `${key}-change`);
+    assert.deepEqual(sent[0].detail, { [field]: true });
+    assert.equal(owner[field], false, "the viewer follows the event like the rest");
 
-  owner.wrap = true;
-  storageWorks = false;
-  fileViewer.toggleWrap.call(owner);
-  assert.equal(stored.get("caffold:file-viewer-wrap"), "true");
-  assert.deepEqual(sent[1].detail, { wrap: false });
-});
+    owner[field] = true;
+    storageWorks = false;
+    toggle.call(owner);
+    assert.equal(stored.get(key), "true");
+    assert.deepEqual(sent[1].detail, { [field]: false });
+  });
+}
 
 // Load requests, the retained-content timer, and arriving states reach the
 // viewer separately; these cover every transition of that model.

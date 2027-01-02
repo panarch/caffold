@@ -997,6 +997,14 @@ width instead of scrolling them sideways; a wrapped line goes on from the start
 of the code column. Each browser remembers the choice for every file view,
 Git's and GitHub's included.
 
+In Source, Minimap in the file's header shows the code in miniature over its top
+right corner: a bar for each row on screen and a frame around the part in view.
+Added lines have green bars, and a short red line at the right edge marks where
+lines were removed. In a long file neighboring rows share a bar. Pressing the
+minimap or dragging along it moves the code there. It starts hidden, and each
+browser remembers the choice for every file view. The button is unavailable
+while the whole file is in view and in Diff.
+
 In the Preview of a picture, a PDF, a Word document, a PowerPoint deck, or a
 Hangul document, Zoom in the file's header sets the size it is drawn at. Fit
 width fits each page, slide, or picture to the viewer's width, and Fit page

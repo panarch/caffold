@@ -2103,10 +2103,11 @@ test("maps the visible source line when Diff and Source representations switch",
     .poll(() => viewer.evaluate((element) => element.visibleLine()))
     .toBe(sourceLine);
 
-  await viewer.locator("caffold-code-viewer").evaluate((element) => {
-    element.file = {
+  await viewer.evaluate((element) => {
+    element.setFile({
+      path: "src/planner.rs",
       content: "horizontal-only-source-segment-".repeat(30),
-    };
+    });
   });
   await expect(codeScroll).toContainText("horizontal-only-source-segment");
   await expect.poll(() => codeScroll.evaluate(
