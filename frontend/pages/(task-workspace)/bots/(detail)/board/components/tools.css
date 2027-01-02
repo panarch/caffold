@@ -102,7 +102,7 @@ p {
 
 #layers {
   box-sizing: border-box;
-  width: min(18.75rem, calc(100vw - 1.5rem));
+  width: min(18.75rem, calc(var(--screen-content-width) - 1.5rem));
   container-type: inline-size;
   scroll-padding-top: calc(
     0.75rem +
@@ -242,7 +242,7 @@ time {
 
 #zoom {
   box-sizing: border-box;
-  width: min(19rem, calc(100vw - 1.5rem));
+  width: min(19rem, calc(var(--screen-content-width) - 1.5rem));
   margin-inline-start: auto;
   padding: var(--interface-space-6);
   box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);

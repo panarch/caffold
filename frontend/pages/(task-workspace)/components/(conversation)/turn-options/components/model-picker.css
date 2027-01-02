@@ -61,7 +61,7 @@
 
 .task-model-popover {
   /* The model and provider columns keep their width on both desktop and mobile. */
-  --picker-width: min(496px, calc(100vw - 2rem));
+  --picker-width: min(496px, calc(var(--screen-content-width) - 2rem));
 }
 
 /* Every box down to the model list is held to the popover's height, so a long

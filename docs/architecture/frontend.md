@@ -242,8 +242,8 @@ application-lifetime coordination:
 - bootstrap health and initial-path loading;
 - parsing and forwarding top-level routes;
 - browser history ownership: what each route request does to it, the screens
-  written in beneath a route entered from outside, and where each bottom tab
-  reopens, with the Navigation API or `popstate` reporting arrivals;
+  written in beneath a route entered from outside, and where each
+  workspace tab reopens, with the Navigation API or `popstate` reporting arrivals;
 - foreground/resume recovery coordination;
 - settings application;
 - build-update presentation;
@@ -561,43 +561,55 @@ response.
 ## Task Workspace
 
 Workspace navigation belongs to the workspace, not to either pane: it is a child
-of the master-detail grid after the master and detail panes. The layout places
-it as a floating panel at the bottom of the master pane's column and gives
-content the full pane height. As an absolutely positioned grid child, the panel
-takes that column as its containing block. Each button stacks its icon over its
-label and is at least `3.5rem` wide.
+of the master-detail grid after the master and detail panes, positioned
+absolutely over them, so content takes the full pane height. Each button stacks
+its icon over its label and is at least `3.5rem` wide.
 
-Up to 640px of available workspace width there is one column, and the panel
-spans it between equal insets, over whichever pane is shown. It is hidden while
-a Task or Bot detail is open. A long label takes the room it needs from the
-other tabs.
+The layout alone decides where the panel stands and publishes it on the grid as
+`--task-workspace-navigation-placement`. Its own rules and Navigation's read the
+value with style queries, so the widths and devices behind it are named once:
 
-Above that boundary the panel stands at the column's inline start and is hidden
-whenever the master pane is. It uses intrinsic `max-content` width and four
-equal Grid tracks: the selected font and widest label determine all four button
-widths, and the column only limits the panel to its available width after
-insets. Window resizing does not stretch the panel.
+- `bottom`, in windows up to 899px. The panel is centered under the pane shown,
+  between equal insets and no wider than 25rem. A long label takes the room it
+  needs from the other tabs. What scrolls under the panel fades into the color
+  of the pane, and Action Hints leave out what stands at the panel's height
+  across the whole window. Two Notes side by side, which fit from 641px, leave
+  the panel where it is under one Note, and both end above it.
+- `corner`, in wider windows, which show two panes. The panel stands at the
+  first pane's inline start. It uses intrinsic `max-content` width and four
+  equal Grid tracks: the selected font and widest label determine all four
+  button widths, and the column only limits the panel to its available width
+  after insets. Window resizing does not stretch the panel.
+- `strip`, in the [strip beside an iPhone Duo's screen](#side-strip), whatever
+  the workspace shows. The tabs stand in a column with icons alone; their labels
+  are not drawn and still name them.
+- `none`, where one pane shows a Task or Bot detail, where the navigation pane is
+  collapsed or gives way to a full-width detail, and in the strip while a
+  keyboard is on screen. The panel is hidden.
 
-The panel's inset is the floating follow-up Composer's bottom padding, so the
-panel and a Composer beside it end on the same line. Its height,
-`--task-workspace-navigation-height`, counts the label's line at
-`--interface-line-height`, so it stays the same in every font and the overlay
-clearance is derived from it.
+iOS pulls the end of the page up over a keyboard, which would leave the strip's
+tabs under the clock. CSS cannot see the keyboard, so the layout compares
+`innerHeight` with the page's own height and marks itself `data-keyboard-open`.
 
-On an iPhone the panel follows iOS's own tab bar, because the screen's rounded
-corners cut a panel that stands closer. Up to 640px it keeps 1.25rem from the
-sides and the bottom, it and its tabs have fully rounded ends, and the selected
-tab reaches a little into its neighbors. What scrolls under it fades into the
-color of the pane shown. The layout and navigation tell iOS as the
-[floating conversation](#floating-conversation) does.
+The panel's inset, `--task-workspace-floating-inset`, is also the floating
+follow-up Composer's bottom padding, so the panel and a Composer beside it end
+on the same line. Its height, `--task-workspace-navigation-height`, counts the
+label's line at `--interface-line-height`, so it stays the same in every font
+and the overlay clearance is derived from it.
+
+On an iPhone or iPad with one pane the inset is 1.25rem, as far in as iOS's own
+tab bar, because the screen's rounded corners cut what stands closer. The panel
+there has that bar's shape too: it and its tabs have fully rounded ends, and the
+selected tab reaches a little into its neighbors. The layout and Navigation tell
+iOS as the [floating conversation](#floating-conversation) does.
 
 The layout owns the overlay clearance, `--task-workspace-navigation-clearance`;
 each scroll owner under the panel consumes it as end padding and scroll padding.
 Notes passes it to shared File Tree and Markdown Preview through their optional
 `--file-tree-scroll-end-clearance` and `--markdown-preview-scroll-end-clearance`
 tokens, which default to zero. The Settings layout adds it to the padding its
-pages share. Above 640px the detail pane has no panel over it, and its clearance
-is zero.
+pages share. In the `corner` the detail pane has no panel over it, and its
+clearance is zero.
 Navigation owns the panel chrome and preserves the same buttons, input paths,
 and semantic selection.
 Above a phone's width, a navigator's header draws its shadow only once rows
@@ -608,8 +620,8 @@ the optional `--file-tree-scroll-timeline` token.
 owns:
 
 - the shared master/detail presentation;
-- Tasks, Bots, Notes, and Settings content for the current route and the bottom tab
-  selected by the App Shell
+- Tasks, Bots, Notes, and Settings content for the current route and the
+  workspace tab selected by the App Shell
 - Task, Bot, Notes, and Settings navigators;
 - the user-resizable desktop navigation pane;
 - the side pane toggle in the top-left corner;
@@ -2106,8 +2118,9 @@ screen beside the Task list and the floating card read the same rules. The
 pane sets the shared edge for the transcript, Current Plan strip, and follow-up
 Composer from the width of its `task-conversation-pane` container.
 `--task-detail-column-inset` and the follow-up Composer's gutter are
-0.875rem, or 0.625rem at 860px and narrower. Touch screens also use the
-smaller gutter. On a phone in portrait the pane places the follow-up Composer
+0.875rem. At 860px and narrower the column inset is 0.625rem, and the gutter is
+the [workspace tabs' inset](#task-workspace), which touch screens use at every
+width. On a phone in portrait the pane places the follow-up Composer
 edge to edge along the bottom and sets the shared edge to the workspace's
 edge line. The model and approval-mode menus use the
 viewport for placement. Conversation pads its scroller from those values and is
@@ -3490,8 +3503,8 @@ state. CSS uses available workspace width: at least 641px gives each document
 320px plus the divider; below that it shows the primary and retains the route
 and selector state for widening. This Notes-specific container breakpoint
 leaves ordinary workspace layouts unchanged. The pair hides the shared
-resizer and collapse toggle without writing their saved preferences. The left
-bottom tabs occur once, and each visible document or selector publishes its
+resizer and collapse toggle without writing their saved preferences. The
+workspace tabs occur once, and each visible document or selector publishes its
 own clipped input and scroll scope. Hidden panes supply no active targets.
 
 `notes/components/info.ts` defines `caffold-notes-info`, the Info button at the
@@ -4149,8 +4162,9 @@ in the layout unpainted; forced colors and `prefers-contrast: more` show them.
 Inputs, selectable cards, and the board's minimap, which cards of its own color
 pass under, keep a visible border. The follow-up Composer, the current plan, the
 workspace tabs, and the floating conversation's card have 14px corners; board
-cards, the minimap, menus, and dialogs have 10px ones. The tabs on an iPhone
-are the exception, with fully rounded ends.
+cards, the minimap, menus, and dialogs have 10px ones. The tabs are the
+exception where they have fully rounded ends: along the bottom of an iPhone or
+iPad, and in an iPhone Duo's strip.
 
 Up to 640px every screen's header has the navigation pane's color, and the
 status bar continues it. `index.html` declares `theme-color` for that width and
@@ -4441,6 +4455,30 @@ package is installed from the same release's tarball; the others come from
 jsDelivr. docx-preview loads as jsDelivr's `+esm` module, whose jszip import
 jsDelivr resolves, so the suite builds that module from the installed
 docx-preview and jszip.
+
+### Side strip
+
+Folded and held upright, or opened in landscape, an iPhone Duo keeps a strip at
+the right of its screen for the clock and the camera. Opened upright, it keeps
+none. A home-screen app's page ends before the strip unless it covers the whole
+screen, so a script in `index.html` adds `viewport-fit=cover` on a Duo alone,
+which it tells by the short side and the proportions of the screen. It takes the
+value away while a folded Duo is on its side, where the strip may be at the left
+and the camera at either end of it. There, and on every other device, the system
+keeps the page clear of the screen's edges and no strip is reported.
+
+`styles.css` names what the screen reports: `--screen-side-strip`, the strip's
+width and 0 where there is none, and `--screen-content-width`, the window's
+width beside it. Task Workspace ends where the strip starts, and only the
+[workspace tabs](#task-workspace) stand past it, centered under the clock and
+the camera. Their place is in CSS pixels from the screen's own edges, so it
+follows neither the interface size nor the reading direction. A dialog, sheet,
+menu, or notice is placed against the screen rather than the workspace, so its
+stylesheet keeps it out of the strip with these two values.
+
+Covering the screen also hands the page the room iOS keeps for the home bar.
+Panes, the tabs, and the Composer run to the bottom edge as they do on every
+device. A dialog's or sheet's body adds that room to the end of what it scrolls.
 
 ## Test ownership
 

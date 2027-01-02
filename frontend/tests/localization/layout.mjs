@@ -133,7 +133,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     applyDisplayLocale("es");
     // The floating tabs in the narrowest navigation pane: 280px less the
     // panel's insets.
-    document.body.style.container = "task-workspace / inline-size";
+    document.body.style.setProperty("--task-workspace-navigation-placement", "corner");
     document.querySelector("caffold-task-workspace-navigation").style.maxWidth = "260px";
     await new Promise(requestAnimationFrame);
   });

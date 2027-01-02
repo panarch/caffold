@@ -3,7 +3,8 @@
 }
 
 dialog {
-  width: min(36rem, calc(100vw - 2rem));
+  right: var(--screen-side-strip);
+  width: min(36rem, calc(var(--screen-content-width) - 2rem));
   max-width: none;
   max-height: min(44rem, calc(100dvh - 2rem));
   margin: auto;
@@ -115,7 +116,7 @@ dialog::backdrop {
 
 @media (max-width: 520px) {
   dialog {
-    width: calc(100vw - 1rem);
+    width: calc(var(--screen-content-width) - 1rem);
     max-height: calc(100dvh - 1rem);
   }
 

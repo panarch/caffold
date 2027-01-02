@@ -72,7 +72,7 @@
   position-area: block-start span-inline-start;
   position-try-fallbacks: flip-block;
   width: max-content;
-  max-width: min(42rem, calc(100vw - 1.5rem));
+  max-width: min(42rem, calc(var(--screen-content-width) - 1.5rem));
   max-height: min(75vh, 600px);
   margin: var(--interface-space-3) 0;
   padding: 0.75rem;

@@ -5,10 +5,12 @@
 :scope {
   position: fixed;
   inset: auto;
-  position-area: block-end center;
+  right: var(--screen-side-strip);
+  left: 0;
+  position-area: block-end span-all;
   position-try-fallbacks: flip-block;
-  width: min(28rem, calc(100vw - 1.5rem));
-  max-width: calc(100vw - 1.5rem);
+  width: min(28rem, calc(var(--screen-content-width) - 1.5rem));
+  max-width: calc(var(--screen-content-width) - 1.5rem);
   max-height: min(75vh, 600px);
   margin: var(--interface-space-3) var(--interface-space-5);
   padding: 0.75rem;
@@ -33,7 +35,7 @@
     position-area: none;
     /* Longhands: the shared style is copied rule by rule, and an `inset`
        holding a variable would not survive `top` overriding part of it. */
-    right: var(--interface-space-4);
+    right: calc(var(--interface-space-4) + var(--screen-side-strip));
     left: var(--interface-space-4);
     top: calc(anchor(bottom) + var(--interface-space-3));
     width: auto;

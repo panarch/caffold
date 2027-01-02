@@ -921,6 +921,51 @@ test("keeps a phone's page at its own scale when it is pinched", { tag: "@phone"
   expect(await page.evaluate(() => window.visualViewport.scale)).toBe(1);
 });
 
+// What each says of itself to a page opened there.
+const SCREENS = {
+  "an iPhone Duo folded": { standalone: true, width: 466, height: 678, covers: true },
+  "an iPhone Duo opened": { standalone: true, width: 669, height: 951, covers: true },
+  "an iPhone Duo's Safari": { standalone: false, width: 466, height: 678, covers: false },
+  "an iPhone": { standalone: true, width: 402, height: 874, covers: false },
+  "an iPad mini": { standalone: true, width: 744, height: 1133, covers: false },
+  "an Android foldable": { standalone: undefined, width: 704, height: 933, covers: false },
+};
+
+for (const [name, { covers, ...device }] of Object.entries(SCREENS)) {
+  test(`${covers ? "covers" : "does not cover"} the whole screen of ${name}`, { tag: "@server-steady" }, async ({ page }) => {
+    await page.addInitScript(({ standalone, width, height }) => {
+      Object.defineProperty(navigator, "standalone", { value: standalone });
+      Object.defineProperty(screen, "width", { value: width });
+      Object.defineProperty(screen, "height", { value: height });
+    }, device);
+    await page.goto("/");
+    await waitForAppShellBootstrap(page);
+
+    const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
+    expect(viewport.includes("viewport-fit=cover")).toBe(covers);
+  });
+}
+
+test("stays beside a folded iPhone Duo's strip while it is turned on its side", { tag: "@server-steady" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    Object.defineProperty(screen, "width", { value: 466 });
+    Object.defineProperty(screen, "height", { value: 678 });
+  });
+  await page.setViewportSize({ width: 678, height: 466 });
+  await page.goto("/");
+  await waitForAppShellBootstrap(page);
+
+  const viewport = page.locator('meta[name="viewport"]');
+  await expect(viewport).not.toHaveAttribute("content", /viewport-fit/);
+
+  await page.setViewportSize({ width: 466, height: 678 });
+  await expect(viewport).toHaveAttribute("content", /, viewport-fit=cover$/);
+
+  await page.setViewportSize({ width: 678, height: 466 });
+  await expect(viewport).not.toHaveAttribute("content", /viewport-fit/);
+});
+
 async function waitForAppShellBootstrap(page) {
   await expect.poll(() => page.locator("caffold-app-shell").evaluate(
     (shell) => shell.foregroundRecoverySnapshot,

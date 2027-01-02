@@ -7,7 +7,8 @@
    is the header's and the lists' distance from the sides. */
 dialog {
   --switcher-inset: var(--interface-space-10);
-  width: min(34rem, calc(100vw - 2rem));
+  right: var(--screen-side-strip);
+  width: min(34rem, calc(var(--screen-content-width) - 2rem));
   max-width: none;
   min-height: min(16rem, calc(100vh - 4rem));
   max-height: min(32rem, calc(100vh - 4rem));
@@ -223,7 +224,7 @@ dialog::backdrop {
 @media (max-width: 620px) {
   dialog {
     --switcher-inset: var(--interface-space-6);
-    inset: auto 0 0;
+    inset: auto var(--screen-side-strip) 0 0;
     width: auto;
     min-height: 50dvh;
     max-height: calc(

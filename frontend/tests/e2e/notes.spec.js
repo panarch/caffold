@@ -1889,7 +1889,7 @@ test("constrained pairs keep long headings and horizontal code inside their pane
   }
 });
 
-test("paired Notes size four equal floating tabs from the selected font and keep that width across viewports", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("paired Notes in a wide window size four equal floating tabs from the selected font and keep that width", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   await stubNotes(page);
   await routeHostFaces(page, ["inter", "pretendard"]);
   await page.goto("/notes/storage?beside=inbox");
@@ -1920,7 +1920,7 @@ test("paired Notes size four equal floating tabs from the selected font and keep
 
       const naturalWidth = (await footer.boundingBox()).width;
       fontWidths.push({ preset, scale, naturalWidth });
-      for (const width of [641, 736, 761, 763, 933, 1280, 1920]) {
+      for (const width of [900, 933, 1280, 1920]) {
         await page.setViewportSize({ width, height: 704 });
         await expect(footer).toBeVisible();
         const geometry = await footer.evaluate((element, secondaryDocument) => {
@@ -1961,7 +1961,7 @@ test("paired Notes size four equal floating tabs from the selected font and keep
           };
         }, await documentPane(page, "secondary").elementHandle());
         expect(geometry.paneWidth).toBeCloseTo((width - 1) / 2, 1);
-        expect(geometry.width).toBeCloseTo(Math.min(geometry.paneWidth - 2 * geometry.inset, naturalWidth), 1);
+        expect(geometry.width).toBeCloseTo(naturalWidth, 1);
         if (width === 1920) expect(geometry.width).toBeCloseTo(geometry.neededWidth, 0);
         expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
         expect(geometry.leftInset).toBeCloseTo(geometry.inset, 1);
@@ -1970,8 +1970,8 @@ test("paired Notes size four equal floating tabs from the selected font and keep
         expect(geometry.secondaryBottom).toBeCloseTo(geometry.primaryBottom, 1);
         expect(geometry.labelsFit).toBe(true);
         expect(geometry.pageWidth).toBe(width);
-        if ((preset === "geist-sans" && scale === 100 && [736, 1920].includes(width)) ||
-            (preset === "pretendard" && scale === 120 && width === 641)) {
+        if ((preset === "geist-sans" && scale === 100 && [933, 1920].includes(width)) ||
+            (preset === "pretendard" && scale === 120 && width === 900)) {
           await captureReviewScreenshot(page, testInfo, `notes-intrinsic-${preset}-${scale}-${width}`);
         }
       }
@@ -1984,41 +1984,68 @@ test("paired Notes size four equal floating tabs from the selected font and keep
   });
 });
 
-test("the primary Note can scroll its last paragraph above the floating panel without padding the companion", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("a second Note opens beside the first without moving the workspace tabs", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+  await stubNotes(page);
+  const tabs = page.locator("caffold-task-workspace-navigation");
+
+  for (const width of [641, 736, 899, 900, 1280]) {
+    await page.setViewportSize({ width, height: 704 });
+    await page.goto("/notes/storage");
+    await expect(documentPane(page, "primary").locator("caffold-markdown-preview h1")).toHaveText("Storage");
+    await page.evaluate(() => document.fonts.ready);
+    const alone = await tabs.boundingBox();
+
+    await documentPane(page, "primary").getByRole("button", { name: "View side by side" }).click();
+    await expect(notesNavigator(page).getByRole("heading", { name: "Choose a note to read alongside" })).toBeVisible();
+    expect(await tabs.boundingBox()).toEqual(alone);
+
+    await treeEntry(page, "Inbox").click();
+    await expect(documentPane(page, "secondary").locator("caffold-markdown-preview h1")).toHaveText("Inbox");
+    expect(await tabs.boundingBox()).toEqual(alone);
+    if (width === 736) await captureReviewScreenshot(page, testInfo, "notes-pair-tabs");
+  }
+});
+
+test("a pair's Notes scroll their last paragraph above the floating panel where it stands over them", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   await page.context().route("https://example.com/floating-note", (route) => route.fulfill({ body: "Opened the last link." }));
+  const long = (name) => `# ${name}\n\n` + "Read here.\n\n".repeat(80) + "[Last paragraph](https://example.com/floating-note)";
   await stubNotes(page, { notes: {
     ...NOTES,
-    storage: note("storage", { content: "# Storage\n\n" + "Read here.\n\n".repeat(80) + "[Last paragraph](https://example.com/floating-note)" }),
-    inbox: note("inbox", { content: "# Inbox\n\n" + "Companion.\n\n".repeat(80) + "Companion end." }),
+    storage: note("storage", { content: long("Storage") }),
+    inbox: note("inbox", { content: long("Inbox") }),
   } });
+  const last = (side) => documentPane(page, side).getByRole("link", { name: "Last paragraph" });
 
-  await page.setViewportSize({ width: 736, height: 440 });
-  await page.goto("/notes/storage?beside=inbox");
-  const primary = documentPane(page, "primary").locator("caffold-markdown-preview");
-  const secondary = documentPane(page, "secondary").locator("caffold-markdown-preview");
-  await expect(primary.getByRole("link", { name: "Last paragraph" })).toBeAttached();
-  await expect(secondary).toContainText("Companion end.");
-  const top = await primary.locator("h1").boundingBox();
-  const previewBox = await primary.boundingBox();
-  expect(top.y - previewBox.y).toBeGreaterThan(0);
+  // The panel crosses both Notes in a foldable held upright, and stands over
+  // the first alone in a wider window.
+  for (const [width, companionCovered] of [[736, true], [933, false]]) {
+    await page.setViewportSize({ width, height: 440 });
+    await page.goto("/notes/storage?beside=inbox");
+    for (const side of ["primary", "secondary"]) {
+      await expect(last(side)).toBeAttached();
+      const preview = documentPane(page, side).locator("caffold-markdown-preview");
+      expect((await preview.locator("h1").boundingBox()).y).toBeGreaterThan((await preview.boundingBox()).y);
+      await preview.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    }
 
-  for (const preview of [primary, secondary]) await preview.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-  const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
-  const last = primary.getByRole("link", { name: "Last paragraph" });
-  const lastBox = await last.boundingBox();
-  expect(lastBox.y + lastBox.height).toBeLessThan(panel.y);
-  const pads = await Promise.all([primary, secondary].map((preview) => preview.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom))));
-  expect(pads[0] - pads[1]).toBeGreaterThan(panel.height);
-  await captureReviewScreenshot(page, testInfo, "notes-floating-scroll-end");
+    const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
+    const bottom = async (side) => {
+      const box = await last(side).boundingBox();
+      return box.y + box.height;
+    };
+    expect(await bottom("primary")).toBeLessThan(panel.y);
+    expect(await bottom("secondary") < panel.y).toBe(companionCovered);
+    await captureReviewScreenshot(page, testInfo, `notes-floating-scroll-end-${width}`);
+  }
 
   const opened = page.waitForEvent("popup");
-  await last.click();
+  await last("primary").click();
   const popup = await opened;
   await expect(popup).toHaveURL("https://example.com/floating-note");
   await popup.close();
 });
 
-test("the last Note remains selectable above the floating panel in the list and primary picker", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("the last Note remains selectable above the floating panel in the list and in either picker", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   const entries = Array.from({ length: 40 }, (_, index) => ({
     id: `floating-note-${index}`, directoryId: null, name: `Floating Note ${String(index).padStart(2, "0")}`, updatedAtMs: 1_000,
   }));
@@ -2027,33 +2054,22 @@ test("the last Note remains selectable above the floating panel in the list and 
     notes: { ...NOTES, ...Object.fromEntries(entries.map((entry) => [entry.id, note("inbox", { id: entry.id, name: entry.name })])) },
   });
   await page.setViewportSize({ width: 736, height: 440 });
-  await page.goto("/notes");
 
-  for (const paired of [false, true]) {
-    if (paired) {
-      await page.goto("/notes/storage?beside=inbox");
-      await documentPane(page, "primary").locator(".note-document-title-picker").click();
-    }
-    const navigator = page.locator(".task-workspace-master-pane > caffold-notes-navigator");
-    const scroll = navigator.locator(".file-tree-scroll");
+  for (const side of ["list", "primary", "secondary"]) {
+    await page.goto(side === "list" ? "/notes" : "/notes/storage?beside=inbox");
+    if (side !== "list") await documentPane(page, side).locator(".note-document-title-picker").click();
+    const navigator = page.locator(side === "secondary" ? "caffold-notes-workspace > caffold-notes-navigator" : ".task-workspace-master-pane > caffold-notes-navigator");
     const last = navigator.getByRole("button", { name: "Floating Note 39", exact: true });
     await expect(last).toBeAttached();
-    await scroll.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await navigator.locator(".file-tree-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
     const lastBox = await last.boundingBox();
     const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
     expect(lastBox.y + lastBox.height).toBeLessThan(panel.y);
-    await captureReviewScreenshot(page, testInfo, paired ? "notes-floating-picker-end" : "notes-floating-tree-end");
+    await captureReviewScreenshot(page, testInfo, `notes-floating-${side}-end`);
     await last.click();
-    await expect(page).toHaveURL(paired ? "/notes/floating-note-39?beside=inbox" : "/notes/floating-note-39");
+    await expect(page).toHaveURL(side === "list" ? "/notes/floating-note-39" : side === "primary" ? "/notes/floating-note-39?beside=inbox" : "/notes/storage?beside=floating-note-39");
   }
-
-  await documentPane(page, "secondary").locator(".note-document-title-picker").click();
-  const right = page.locator('caffold-notes-workspace > caffold-notes-navigator');
-  const rows = right.locator(".file-tree-rows");
-  await expect(rows).toBeVisible();
-  expect(await rows.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom))).toBeLessThan(8);
 });
-
 
 test("changing the primary through an empty Note resets only that preview and closing retains the committed reading position", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
   await stubNotes(page, { notes: {
@@ -2089,29 +2105,30 @@ test("changing the primary through an empty Note resets only that preview and cl
 });
 
 
-test("floating navigation excludes covered Notes tree and picker rows while leaving the companion picker available", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("floating navigation excludes covered Notes tree and picker rows, and none of a companion picker it does not reach", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   const entries = Array.from({ length: 40 }, (_, index) => ({
     id: `occlusion-note-${index}`, directoryId: null, name: `Occlusion Note ${String(index).padStart(2, "0")}`, updatedAtMs: 1_000,
   }));
   await stubNotes(page, { tree: { directories: [], notes: entries }, notes: {
     ...NOTES, ...Object.fromEntries(entries.map((entry) => [entry.id, note("inbox", { id: entry.id, name: entry.name })])),
   } });
-  await page.setViewportSize({ width: 736, height: 440 });
 
-  for (const side of ["list", "primary", "secondary"]) {
+  // In a wider window the panel stands over the first pane alone.
+  for (const [side, width] of [["list", 736], ["primary", 736], ["secondary", 736], ["secondary", 933]]) {
+    await page.setViewportSize({ width, height: 440 });
     await page.goto(side === "list" ? "/notes" : "/notes/storage?beside=inbox");
     if (side !== "list") await documentPane(page, side).locator(".note-document-title-picker").click();
     const selector = side === "secondary" ? "caffold-notes-workspace > caffold-notes-navigator" : ".task-workspace-master-pane > caffold-notes-navigator";
     await expect(page.locator(selector).getByRole("button", { name: "Occlusion Note 39", exact: true })).toBeAttached();
     const initial = await workspaceOcclusionTargets(page.locator(selector));
-    expect(initial.covered.length > 0).toBe(side !== "secondary");
+    expect(initial.covered.length > 0).toBe(side !== "secondary" || width === 736);
     expect(initial.clear.length).toBeGreaterThan(0);
 
     const dialog = await enterActionHints(page);
     for (const label of initial.covered) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toHaveCount(0);
     for (const label of initial.clear) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toBeVisible();
     await expect(dialog.getByLabel(/Open Tasks$/)).toBeVisible();
-    await captureReviewScreenshot(page, testInfo, `floating-notes-hints-${side}`);
+    await captureReviewScreenshot(page, testInfo, `floating-notes-hints-${side}-${width}`);
     await page.keyboard.press("Escape");
 
     await page.locator(selector).locator(".file-tree-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
@@ -2129,7 +2146,7 @@ test("covered Markdown links are excluded and companion frozen hints survive pri
     ...NOTES, storage: note("storage", { content: content("Primary") }), inbox: note("inbox", { content: content("Companion") }),
   } });
   await page.context().route("https://example.com/Primary/39", (route) => route.fulfill({ body: "Last link opened." }));
-  await page.setViewportSize({ width: 736, height: 440 });
+  await page.setViewportSize({ width: 933, height: 440 });
 
   await page.goto("/notes/storage?beside=inbox");
   const selector = (side) => `caffold-note-document[data-note-side="${side}"] caffold-markdown-preview`;

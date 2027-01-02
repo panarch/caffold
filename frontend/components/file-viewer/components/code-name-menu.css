@@ -1,7 +1,7 @@
 :host {
   box-sizing: border-box;
   width: max-content;
-  max-width: min(28rem, calc(100vw - 1.5rem));
+  max-width: min(28rem, calc(var(--screen-content-width) - 1.5rem));
   padding: 0.25rem;
   border: 1px solid var(--raised-border);
   border-radius: 10px;

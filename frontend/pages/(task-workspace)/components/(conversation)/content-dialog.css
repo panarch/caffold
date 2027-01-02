@@ -4,7 +4,8 @@
 
 /* A window in the middle of a wide screen, as tall as the screen allows. */
 dialog {
-  width: min(56rem, calc(100vw - 2rem));
+  right: var(--screen-side-strip);
+  width: min(56rem, calc(var(--screen-content-width) - 2rem));
   max-width: none;
   height: calc(100dvh - 2rem);
   max-height: none;
@@ -31,11 +32,11 @@ dialog:focus-visible {
 }
 
 :host([wide]) dialog {
-  width: min(72rem, calc(100vw - 2rem));
+  width: min(72rem, calc(var(--screen-content-width) - 2rem));
 }
 
 :host([narrow]) dialog {
-  width: min(36rem, calc(100vw - 2rem));
+  width: min(36rem, calc(var(--screen-content-width) - 2rem));
 }
 
 /* As tall as what it shows, up to the height it has otherwise. */
@@ -162,7 +163,8 @@ h2 {
    leaves. */
 @media (max-width: 620px) {
   dialog {
-    inset: calc(env(safe-area-inset-top) + var(--interface-space-5)) 0 0;
+    inset: calc(env(safe-area-inset-top) + var(--interface-space-5))
+      var(--screen-side-strip) 0 0;
     width: auto;
     height: auto;
     margin: 0;

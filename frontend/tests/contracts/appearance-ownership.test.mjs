@@ -561,9 +561,9 @@ test("App Shell foreground recovery notice owns viewport-wide connection chrome"
 
   cssBlockMatching(appShell, ".app-foreground-recovery", [
     /position: fixed/,
-    /left: 50%/,
+    /left: calc\(var\(--screen-content-width\) \/ 2\)/,
     /width: max-content/,
-    /max-width: calc\(100vw - var\(--interface-space-12\)\)/,
+    /max-width: calc\(var\(--screen-content-width\) - var\(--interface-space-12\)\)/,
     /background: var\(--warning-soft\)/,
     /box-shadow: var\(--structural-shadow-panel\)/,
     /transform: translateX\(-50%\)/,

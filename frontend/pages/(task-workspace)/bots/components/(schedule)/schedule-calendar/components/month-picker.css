@@ -67,7 +67,7 @@ h3[data-loading] {
   position-anchor: --month-picker-trigger;
   position-area: block-end span-inline-end;
   box-sizing: border-box;
-  width: min(16.5rem, calc(100vw - 1.5rem));
+  width: min(16.5rem, calc(var(--screen-content-width) - 1.5rem));
   max-height: calc(100% - 2 * var(--interface-space-2));
   margin-block: var(--interface-space-2);
   margin-inline: 0 var(--interface-space-4);

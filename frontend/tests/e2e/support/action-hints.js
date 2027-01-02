@@ -91,7 +91,9 @@ export function workspaceTargets(page, prefix) {
 export async function workspaceOcclusionTargets(owner) {
   const navigation = await owner.page().locator("caffold-task-workspace-navigation").elementHandle();
   return owner.evaluate((owner, navigation) => {
-    const panel = navigation.getBoundingClientRect();
+    // With one pane, what stands beside the panel has faded out.
+    const fade = navigation.parentElement.querySelector(".task-workspace-navigation-fade");
+    const panel = (fade?.checkVisibility() ? fade : navigation).getBoundingClientRect();
     const viewport = window.visualViewport;
     const bounds = { left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
       right: (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth),

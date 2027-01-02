@@ -262,6 +262,17 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.syncSidePaneToggle();
   });
 
+  // CSS cannot see a keyboard on screen: iOS keeps the page laid out at full
+  // height and shortens `innerHeight`. `visualViewport.height` is wrong once an
+  // iPhone Duo has been folded. The bar a hardware keyboard leaves at the
+  // bottom is far shorter than a quarter.
+  private readonly syncKeyboard = () => {
+    this.toggleAttribute(
+      "data-keyboard-open",
+      window.innerHeight < document.documentElement.clientHeight * 0.75,
+    );
+  };
+
   constructor() {
     super();
     this.addEventListener("caffold:side-pane-change", (event) => {
@@ -358,6 +369,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     super.connectedCallback();
     this.performUpdate();
     this.sidePaneResizeObserver.observe(this);
+    window.visualViewport?.addEventListener("resize", this.syncKeyboard);
     this.liveUpdates.connect();
     this.voiceChat.connect(this.liveUpdates);
     this.addEventListener("caffold:voice-request", this.voiceChat.intent);
@@ -368,6 +380,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.sidePaneResizeObserver.disconnect();
+    window.visualViewport?.removeEventListener("resize", this.syncKeyboard);
     this.removeEventListener("caffold:voice-request", this.voiceChat.intent);
     this.liveUpdates.disconnect();
     this.taskStoreStatusLifecycle.disconnect();
@@ -657,12 +670,15 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       hasActionHintLayoutBox(this.navigation)
         ? this.navigation.actionHintScope({
             scopeId: "workspace",
-            clipRoots: [this, this.masterDetail],
+            clipRoots: [this],
           })
         : null,
       this.voiceChat.actionHintScope(),
       resizerScope,
-      withActionHintOcclusionRoots(modeScope, [this.navigation]),
+      withActionHintOcclusionRoots(modeScope, [
+        this.navigation,
+        this.navigationFade,
+      ]),
     );
   }
 
@@ -1042,6 +1058,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
               @caffold:settings-presentation-change=${this.presentationChange}
             ></caffold-settings-workspace>
           </div>
+          <div
+            class="task-workspace-navigation-fade"
+            ${drawn(this.parts.of("navigation-fade"))}
+          ></div>
           <caffold-task-workspace-navigation
             ${drawn(this.parts.of("navigation"))}
             @caffold:workspace-navigation-intent=${this.chooseTab}
@@ -1617,6 +1637,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
   private get detailPane() {
     return this.child<HTMLElement>("detail-pane");
+  }
+
+  private get navigationFade() {
+    return this.child<HTMLElement>("navigation-fade");
   }
 
   private get masterResizer() {

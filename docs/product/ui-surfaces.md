@@ -25,18 +25,29 @@ carry a small static green dot on the icon's top corner, in the color of a
 Task's unseen-completion dot; their accessible names say which.
 
 Each workspace navigation button shows its label under its icon. The four
-buttons float in a panel at the bottom. At workspace widths up to 640px, the
-panel spans the workspace between equal insets. It stays over an open Note or
-Settings page and is absent while Tasks or Bots shows a detail or creation page.
-On an iPhone it has the rounded shape and insets of iOS's own tab bar, and what
-scrolls under it fades out. At wider widths, the panel stands at the bottom of
-the navigation pane and is hidden whenever the pane is. There its equal buttons
-use the width needed by the widest label with padding in the selected interface
-font, and stay a little wider than tall when every label is short. Widening the
-pane leaves that width unchanged. The content fills the pane's height, and its
-scroll area leaves enough space at the end to bring the last item above the
-floating panel. Action Hints omit items partly covered by the panel. Scrolling
-them clear and entering Action Hint mode again makes them available.
+buttons float in a panel at the bottom. Where the workspace shows one pane at a
+time, as on a phone, a phone turned on its side, and a foldable held upright,
+the panel stands in the middle of the bottom edge, up to a width a thumb
+crosses, and what scrolls under it fades out. It stays over an open Note or
+Settings page and is absent while Tasks or Bots shows a detail or creation
+page. On an iPhone or iPad it has the rounded shape and insets of iOS's own tab
+bar. Where a list and its detail stand side by side, the panel stands at the
+bottom of the navigation pane and is hidden whenever the pane is. There its
+equal buttons use the width needed by the widest label with padding in the
+selected interface font, and stay a little wider than tall when every label is
+short. Widening the pane leaves that width unchanged. The content
+fills the pane's height, and its scroll area leaves enough space at the end to
+bring the last item above the floating panel. Action Hints omit items partly
+covered by the panel or faded out beside it. Scrolling them clear and entering
+Action Hint mode again makes them available.
+
+Folded and held upright, or opened in landscape, an iPhone Duo keeps a strip at
+the right of its screen for the clock and the camera. With Caffold on its Home
+Screen, the workspace tabs stand in that strip as a column of icons. They stay there
+over every screen, an open conversation too, and leave only while the on-screen
+keyboard is up. Everything else, dialogs and menus included, keeps to the left
+of the strip. Opened upright, or folded and on its side, the phone shows the
+panel at the bottom.
 
 Desktop reading surfaces may keep the Task navigator visible. Code surfaces
 use the available detail width. Foldable and phone layouts use the same
@@ -1149,14 +1160,14 @@ through Caffold's tools. The Notes surface is read-only.
   in view.
 - Choosing a Note opens it beside the tree on desktop and foldable layouts and
   in place of the tree on a phone, where Back returns to the tree.
-- View side by side in the open Note's header moves it above the workspace
-  tabs and opens the Note tree beside it to choose a companion. The return
-  arrow cancels selection. Once both are open, each title chooses a replacement
-  for that pane. The Note in the other pane is unavailable in the tree. Closing the
-  companion pane returns to the ordinary tree and the last committed primary Note,
+- View side by side in the open Note's header moves it to the list's place and
+  opens the Note tree beside it to choose a companion. The return arrow cancels
+  selection. Once both are open, each title chooses a replacement for that pane.
+  The Note in the other pane is unavailable in the tree. Closing the companion
+  pane returns to the ordinary tree and the last committed primary Note,
   including when a replacement selection is still open.
 - A pair uses the two existing columns without adding a common header or
-  document tabs. The workspace tabs remain below the primary Note, and
+  document tabs. Opening one leaves the workspace tabs where they are, and
   switching away and back retains the pair and reading positions. Where two
   usable columns do not fit, Notes shows the primary Note. Widening the
   surface restores the pair and any open selector.

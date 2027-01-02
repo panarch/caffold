@@ -112,10 +112,19 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
   height: var(--interface-icon-slot-size);
 }
 
-/* On an iPhone the panel and its tabs are rounded like iOS's own tab bar. The
-   selected tab reaches a little past its share of the width. */
+/* The workspace says where the tabs stand. In the list's corner they are
+   equally wide. */
+@container style(--task-workspace-navigation-placement: corner) {
+  .task-workspace-navigation {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Along the bottom of an iPhone or iPad the panel and its tabs are rounded like
+   iOS's own tab bar. The selected tab reaches a little past its share of the
+   width. */
 @supports (-webkit-touch-callout: none) {
-  @container task-workspace (max-width: 640px) {
+  @container style(--task-workspace-navigation-placement: bottom) {
     :host {
       padding: 0.1875rem;
       border-radius: 999px;
@@ -136,8 +145,32 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
   }
 }
 
-@container task-workspace (min-width: 641px) {
+/* In the strip they stand in a column, as iOS's own tab bar does there. It is
+   too narrow for their names, which stay for assistive technology. */
+@container style(--task-workspace-navigation-placement: strip) {
+  :host {
+    width: 2.875rem;
+    height: auto;
+    padding: 0.1875rem;
+    border-radius: 999px;
+  }
+
   .task-workspace-navigation {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  button {
+    min-inline-size: 0;
+    min-height: 3rem;
+    padding: 0;
+    border-radius: 999px;
+  }
+
+  .task-workspace-navigation-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 }

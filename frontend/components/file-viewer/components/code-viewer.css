@@ -322,7 +322,8 @@ slot[name="end-room"] {
 caffold-code-name-menu {
   position: fixed;
   inset: auto;
-  margin: var(--interface-space-2) 0;
+  margin-block: var(--interface-space-2);
+  margin-inline: 0 var(--screen-side-strip);
   position-anchor: --code-name;
   position-area: block-end span-inline-end;
   position-try-fallbacks: flip-block, flip-inline;

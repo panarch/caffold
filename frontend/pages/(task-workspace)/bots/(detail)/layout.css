@@ -46,8 +46,7 @@ caffold-conversation-pane {
   --task-detail-floating-clearance: calc(
     var(--task-detail-floating-button-size) +
     2 *
-    var(--task-detail-floating-inset) +
-    env(safe-area-inset-bottom)
+    var(--task-detail-floating-inset)
   );
 }
 

@@ -72,8 +72,8 @@ test("task workspace declares one shared master pane and one detail pane", () =>
   assert.doesNotMatch(masterPane, /<caffold-task-workspace-navigation/);
   assert.match(
     workspace,
-    /<\/caffold-settings-workspace>\s*<\/div>\s*<caffold-task-workspace-navigation[\s\S]*?<\/caffold-task-workspace-navigation>\s*<\/div>\s*<\/section>/,
-    "workspace navigation follows the detail pane inside the master-detail grid",
+    /<\/caffold-settings-workspace>\s*<\/div>\s*<div\s+class="task-workspace-navigation-fade"[^>]*><\/div>\s*<caffold-task-workspace-navigation[\s\S]*?<\/caffold-task-workspace-navigation>\s*<\/div>\s*<\/section>/,
+    "workspace navigation follows the detail pane and its fade inside the master-detail grid",
   );
   assert.doesNotMatch(masterPane, /<nav class="task-workspace-navigation"/);
   assert.match(workspaceNavigation, /<nav class="task-workspace-navigation"/);

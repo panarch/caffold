@@ -6,6 +6,28 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
+    <script>
+      // An iPhone Duo keeps a strip beside the page for its clock and camera,
+      // and a home-screen app reaches it only by covering the whole screen. An
+      // ordinary iPhone's screen is longer for its width and an iPad's is
+      // wider, and both keep the page clear of their edges by themselves.
+      if (navigator.standalone) {
+        const width = Math.min(screen.width, screen.height);
+        const length = Math.max(screen.width, screen.height);
+        if (width < 700 && length / width < 1.6) {
+          const viewport = document.querySelector('meta[name="viewport"]');
+          const content = viewport.content;
+          // Folded and turned on its side, the strip may be at the left and
+          // the camera at either end of it, so the page stays beside it.
+          const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
+          const fit = () => {
+            viewport.content = sideways.matches ? content : `${content}, viewport-fit=cover`;
+          };
+          sideways.addEventListener("change", fit);
+          fit();
+        }
+      }
+    </script>
     <meta name="theme-color" media="(max-width: 640px)" content="#ffffff" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="application-name" content="{{CAFFOLD_SERVER_NAME}}" />
@@ -85,6 +107,7 @@
         display: grid;
         place-items: center;
         padding: var(--interface-space-8);
+        padding-right: calc(var(--interface-space-8) + var(--screen-side-strip));
         background: var(--surface);
         color: var(--text);
         font-family: var(--startup-font, system-ui, sans-serif);

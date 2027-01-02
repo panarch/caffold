@@ -13,7 +13,8 @@
 .task-composer.task-follow-up-form {
   width: 100%;
   max-width: none;
-  padding: 0.25rem var(--task-follow-up-composer-gutter) 0.625rem;
+  padding: 0.25rem var(--task-follow-up-composer-gutter)
+    var(--task-workspace-floating-inset);
   border-top: 0;
   background: var(--surface);
 }
@@ -421,7 +422,7 @@ caffold-command-menu {
      side borders, and side padding come from the follow-up Composer values
      Task Detail sets for its column. */
   .task-follow-up-form .task-composer-panel {
-    padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+    padding-bottom: 0.625rem;
     border-bottom-width: 0;
     border-radius: 0;
   }

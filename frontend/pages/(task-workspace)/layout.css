@@ -1,8 +1,8 @@
 :host {
   --task-workspace-master-width: 380px;
-  /* The follow-up Composer's bottom padding, so the floating tabs and a
-     Composer beside them end on the same line. */
-  --task-workspace-navigation-inset: var(--interface-space-5);
+  /* How far what floats at the workspace's edges stands in from them: the
+     tabs and the follow-up Composer, which end on the same line. */
+  --task-workspace-floating-inset: var(--interface-space-5);
   /* The floating tabs' panel: a tab's icon over a line of its name, inside the
      tab's and the panel's padding and the panel's border. The name's line is
      counted at the interface line height, so the panel is as tall in every
@@ -39,6 +39,9 @@
     var(--task-workspace-edge-inset) -
     var(--interface-compact-hit-outset)
   );
+  /* How much further in the screen's own rounded corner pushes the first and
+     last controls of the header beside it. */
+  --task-workspace-corner-space: 0rem;
   --task-header-leading-space: 0rem;
   --task-header-trailing-space: 0rem;
   --task-header-block-space: 0rem;
@@ -88,10 +91,51 @@
   /* What a list or a page leaves at its end to scroll clear of the tabs. */
   --task-workspace-navigation-clearance: calc(
     var(--task-workspace-navigation-height) +
-    var(--task-workspace-navigation-inset) +
-    env(safe-area-inset-bottom) +
+    var(--task-workspace-floating-inset) +
     var(--interface-space-4)
   );
+}
+
+/* Where the tabs stand, which they also read for the shape they take there:
+   the `corner` of a list beside its detail, the `bottom` of a narrower
+   window, or the `strip` beside the screen. `none` leaves the bottom edge to
+   the screen shown, or follows a list that is away. */
+.task-workspace-master-detail {
+  --task-workspace-navigation-placement: strip;
+}
+
+/* A keyboard on screen leaves them no room in the strip: iOS pulls the page's
+   end up over the keyboard, and the tabs with it under the clock. */
+@container not style(--screen-side-strip: 0px) {
+  :host([data-keyboard-open]) .task-workspace-master-detail {
+    --task-workspace-navigation-placement: none;
+  }
+}
+
+@container style(--screen-side-strip: 0px) {
+  @media (min-width: 900px) {
+    .task-workspace-master-detail {
+      --task-workspace-navigation-placement: corner;
+    }
+
+    :host([data-workspace-detail-full-width]) .task-workspace-master-detail,
+    :host([data-side-pane-collapsed]) .task-workspace-master-detail {
+      --task-workspace-navigation-placement: none;
+    }
+  }
+
+  @media (max-width: 899px) {
+    .task-workspace-master-detail {
+      --task-workspace-navigation-placement: bottom;
+    }
+
+    :host([data-workspace-mode="bots"][data-workspace-detail-open])
+      .task-workspace-master-detail,
+    :host([data-workspace-mode="tasks"][data-workspace-detail-open])
+      .task-workspace-master-detail {
+      --task-workspace-navigation-placement: none;
+    }
+  }
 }
 
 /* What the panes share: controls are tints of the layer they are set in. */
@@ -150,18 +194,122 @@
   overflow: hidden;
 }
 
-/* It floats over the end of the navigation pane, and on a phone over whichever
-   pane is shown. */
 .task-workspace-master-detail > caffold-task-workspace-navigation {
   --surface: var(--raised-surface);
   position: absolute;
   z-index: 4;
-  grid-column: 1 / 2;
-  inset-inline: var(--task-workspace-navigation-inset);
-  bottom: calc(
-    var(--task-workspace-navigation-inset) +
-    env(safe-area-inset-bottom)
-  );
+  bottom: var(--task-workspace-floating-inset);
+}
+
+.task-workspace-navigation-fade {
+  display: none;
+}
+
+@container style(--task-workspace-navigation-placement: corner) {
+  .task-workspace-master-detail > caffold-task-workspace-navigation {
+    grid-column: 1 / 2;
+    inset-inline-start: var(--task-workspace-floating-inset);
+    width: max-content;
+    max-width: calc(100% - 2 * var(--task-workspace-floating-inset));
+  }
+
+  .task-workspace-detail-pane {
+    --task-workspace-navigation-clearance: 0rem;
+  }
+}
+
+/* They fill the window between equal insets up to a width a thumb crosses, and
+   stand in its middle past that, under two Notes side by side too. What
+   scrolls under them fades into the pane, so no row is cut off beside them. */
+@container style(--task-workspace-navigation-placement: bottom) {
+  .task-workspace-master-detail > caffold-task-workspace-navigation {
+    inset-inline: var(--task-workspace-floating-inset);
+    max-width: 25rem;
+    margin-inline: auto;
+  }
+
+  /* As tall as the tabs reach, where nothing behind can be read, which hides
+     Action Hints there. What it draws starts further up. */
+  .task-workspace-navigation-fade {
+    --task-workspace-navigation-fade: var(--workspace-panel);
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    bottom: 0;
+    display: block;
+    height: calc(
+      var(--task-workspace-navigation-height) +
+      var(--task-workspace-floating-inset)
+    );
+    pointer-events: none;
+  }
+
+  .task-workspace-navigation-fade::before {
+    position: absolute;
+    inset: calc(-1 * (var(--interface-space-4) + var(--interface-space-8))) 0 0;
+    background: linear-gradient(
+      to top,
+      var(--task-workspace-navigation-fade) 45%,
+      transparent
+    );
+    content: "";
+  }
+
+  :host([data-workspace-mode="notes"][data-workspace-detail-open])
+    .task-workspace-navigation-fade,
+  :host([data-workspace-mode="settings"][data-workspace-detail-open])
+    .task-workspace-navigation-fade {
+    --task-workspace-navigation-fade: var(--workspace-base);
+  }
+}
+
+@container style(--task-workspace-navigation-placement: none) {
+  .task-workspace-master-detail > caffold-task-workspace-navigation {
+    display: none;
+  }
+}
+
+/* The workspace ends where the strip starts and only the tabs stand past it,
+   under the clock and the camera, whose line is 48px from the screen's edge.
+   Both are the screen's own, so neither follows the interface's size or
+   direction. */
+@container not style(--screen-side-strip: 0px) {
+  :host {
+    padding-right: var(--screen-side-strip);
+    background: var(--workspace-panel);
+  }
+
+  .task-workspace-surface {
+    background: var(--workspace-base);
+  }
+
+  .task-workspace-master-detail {
+    --task-workspace-navigation-clearance: var(--interface-space-8);
+    overflow: visible;
+  }
+
+  .task-workspace-master-detail > caffold-task-workspace-navigation {
+    right: calc(48px - var(--screen-side-strip));
+    bottom: 1.375rem;
+    translate: 50%;
+  }
+
+  /* Beside an open Duo's strip are the two panes, and at their left the
+     screen's rounded corners. The corner button starts there, or in a
+     right-to-left language the detail's header ends there. */
+  @media (min-width: 900px) {
+    :host {
+      --task-workspace-corner-space: 0.625rem;
+    }
+
+    :host(:dir(rtl)) .task-workspace-detail-pane {
+      --task-workspace-edge-padding: calc(
+        var(--task-workspace-corner-space) +
+        var(--task-workspace-edge-inset) -
+        var(--interface-compact-hit-outset)
+      );
+    }
+  }
 }
 
 .task-workspace-master-detail > caffold-pane-resizer {
@@ -176,9 +324,6 @@
   user-select: none;
 }
 
-:host([data-workspace-detail-full-width])
-  .task-workspace-master-detail
-  > caffold-task-workspace-navigation,
 :host([data-workspace-detail-full-width]) .task-workspace-master-pane,
 :host([data-workspace-detail-full-width])
   .task-workspace-master-detail
@@ -201,6 +346,7 @@
 :host([data-side-pane-toggle="navigation"]) .task-workspace-master-pane,
 :host([data-side-pane-toggle="detail"]) .task-workspace-detail-pane {
   --task-header-leading-space: calc(
+    var(--task-workspace-corner-space) +
     var(--interface-compact-visual-size) +
     var(--task-workspace-route-control-clearance)
   );
@@ -236,10 +382,11 @@
 }
 
 .task-workspace-route-controls {
-  grid-row: 2;
+  grid-area: 2 / 1 / 3 / 2;
   position: absolute;
   top: calc(var(--interface-space-4) - var(--interface-compact-hit-outset));
   inset-inline-start: calc(
+    var(--task-workspace-corner-space) +
     var(--task-workspace-edge-inset) -
     var(--interface-compact-hit-outset)
   );
@@ -284,35 +431,6 @@
 }
 
 @container task-workspace (min-width: 641px) {
-  .task-workspace-detail-pane {
-    --task-workspace-navigation-clearance: 0rem;
-  }
-
-  .task-workspace-master-detail > caffold-task-workspace-navigation {
-    inset-inline-end: auto;
-    width: max-content;
-    max-width: calc(100% - 2 * var(--task-workspace-navigation-inset));
-  }
-
-  /* It stands in the navigation pane's corner, so it leaves with the pane. */
-  :host([data-side-pane-collapsed])
-    .task-workspace-master-detail
-    > caffold-task-workspace-navigation {
-    display: none;
-  }
-
-  @media (max-width: 899px) {
-    :host(
-        [data-workspace-detail-open]:not(
-          [data-workspace-mode="notes"][data-notes-view="split"]
-        )
-      )
-      .task-workspace-master-detail
-      > caffold-task-workspace-navigation {
-      display: none;
-    }
-  }
-
   :host([data-workspace-mode="notes"][data-notes-view="split"])
     .task-workspace-master-detail {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -373,16 +491,6 @@
     --workspace-header: var(--workspace-panel);
   }
 
-  /* A Task screen keeps the bottom edge for its own controls. */
-  :host([data-workspace-mode="bots"][data-workspace-detail-open])
-    .task-workspace-master-detail
-    > caffold-task-workspace-navigation,
-  :host([data-workspace-mode="tasks"][data-workspace-detail-open])
-    .task-workspace-master-detail
-    > caffold-task-workspace-navigation {
-    display: none;
-  }
-
   :host([data-workspace-mode="notes"][data-notes-view="split"])
     .task-workspace-master-detail {
     grid-template-columns: minmax(0, 1fr);
@@ -398,6 +506,12 @@
     display: block;
   }
 
+  /* Of a pair, a phone shows the Note in the list's pane. */
+  :host([data-workspace-mode="notes"][data-notes-view="split"])
+    .task-workspace-navigation-fade {
+    --task-workspace-navigation-fade: var(--workspace-panel);
+  }
+
   :host([data-workspace-mode="notes"][data-notes-view="split"])
     .task-workspace-detail-pane,
   :host([data-workspace-mode="notes"][data-notes-view="split"])
@@ -410,52 +524,18 @@
   }
 }
 
-/* On an iPhone the tabs stand as far in as iOS's own tab bar, clear of the
-   screen's rounded corners, and what scrolls under them fades into its pane.
-   Only iOS's WebKit supports -webkit-touch-callout. */
+/* On an iPhone or iPad one pane reaches the screen's rounded corners, so what
+   floats there stands as far in as iOS's own tab bar. Only iOS's WebKit
+   supports -webkit-touch-callout. */
 @supports (-webkit-touch-callout: none) {
-  @container task-workspace (max-width: 640px) {
+  @media (max-width: 899px) {
     .task-workspace-master-detail {
-      --task-workspace-navigation-inset: var(--interface-space-10);
-      --task-workspace-navigation-fade: var(--workspace-panel);
+      --task-workspace-floating-inset: var(--interface-space-10);
     }
+  }
 
-    /* Of two Notes side by side, a phone shows the one in the list's pane. */
-    :host(
-        [data-workspace-mode="notes"][data-workspace-detail-open]:not(
-          [data-notes-view="split"]
-        )
-      )
-      .task-workspace-master-detail,
-    :host([data-workspace-mode="settings"][data-workspace-detail-open])
-      .task-workspace-master-detail {
-      --task-workspace-navigation-fade: var(--workspace-base);
-    }
-
-    .task-workspace-master-detail::after {
-      position: absolute;
-      z-index: 3;
-      inset-inline: 0;
-      bottom: 0;
-      height: calc(
-        var(--task-workspace-navigation-clearance) +
-        var(--interface-space-8)
-      );
-      background: linear-gradient(
-        to top,
-        var(--task-workspace-navigation-fade) 45%,
-        transparent
-      );
-      content: "";
-      pointer-events: none;
-    }
-
-    :host([data-workspace-mode="bots"][data-workspace-detail-open])
-      .task-workspace-master-detail::after,
-    :host([data-workspace-mode="tasks"][data-workspace-detail-open])
-      .task-workspace-master-detail::after {
-      display: none;
-    }
+  :host([data-side-pane-collapsed]) .task-workspace-master-detail {
+    --task-workspace-floating-inset: var(--interface-space-10);
   }
 }
 

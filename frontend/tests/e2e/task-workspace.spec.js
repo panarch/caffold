@@ -3,6 +3,7 @@ import { activateActionHint } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { importPageModule } from "./support/page-modules.js";
+import { showSideStrip, SIDE_STRIP_SCREENS } from "./support/side-strip.js";
 import {
   activeListTask,
   activeTaskProjection,
@@ -1159,12 +1160,11 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   await captureReviewScreenshot(page, testInfo, "workspace-floating-settings");
 });
 
-test("floats the tabs across a phone's width and only as wide as their names beyond the available-width boundary", { tag: "@phone" }, async ({ page }, testInfo) => {
+test("centers the tabs under the one pane shown, no wider than a thumb crosses", { tag: "@phone" }, async ({ page }, testInfo) => {
   await page.goto("/notes");
   const footer = page.locator("caffold-task-workspace-navigation");
   await page.evaluate(() => document.fonts.ready);
-  let naturalWidth;
-  for (const width of [390, 430, 640, 641, 736, 899]) {
+  for (const width of [390, 430, 640, 736, 899]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(footer).toBeVisible();
     const geometry = await workspaceNavigationGeometry(footer);
@@ -1176,12 +1176,8 @@ test("floats the tabs across a phone's width and only as wide as their names bey
     expect(geometry.roundedSelection).toBe(true);
     expect(geometry.contentBottom).toBeCloseTo(geometry.paneBottom, 1);
     expect(geometry.paneBottom - geometry.footerBottom).toBeCloseTo(geometry.inset, 1);
-    if (width <= 640) {
-      expect(geometry.footerWidth).toBeCloseTo(width - 2 * geometry.inset, 1);
-    } else {
-      naturalWidth ??= geometry.footerWidth;
-      expect(geometry.footerWidth).toBeCloseTo(Math.min(naturalWidth, width - 2 * geometry.inset), 1);
-    }
+    expect(geometry.footerWidth).toBeCloseTo(Math.min(25 * geometry.rem, width - 2 * geometry.inset), 1);
+    expect(geometry.footerLeft + geometry.footerWidth / 2).toBeCloseTo(width / 2, 1);
     if (width === 430) await captureReviewScreenshot(page, testInfo, "workspace-floating-phone");
     if (width === 736) await captureReviewScreenshot(page, testInfo, "workspace-floating-compact");
   }
@@ -1234,27 +1230,91 @@ test("a phone's list, page header, and startup screen share the status bar's col
   });
 });
 
-test("the floating workspace tabs leave with the navigation pane, while the phone tabs ignore a kept collapse", { tag: "@desktop" }, async ({ page }) => {
+test("the tabs leave with a collapsed list, and one pane keeps them on its pages and not over a Task", { tag: "@desktop" }, async ({ page }) => {
+  const task = workspaceTask();
+  await installEventSourceMock(page);
+  await installTaskRoutes(page, task);
   await page.goto("/settings/appearance");
   const settingsPage = page.locator("caffold-settings-appearance-page");
   const navigation = page.locator("caffold-task-workspace-navigation");
   await expect(settingsPage).toBeVisible();
   await expect(navigation).toBeVisible();
 
-  await page.setViewportSize({ width: 736, height: 800 });
-  await expect(settingsPage).toBeVisible();
-  await expect(navigation).toBeHidden();
-
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(navigation).toBeVisible();
   await page.getByRole("button", { name: "Hide navigation pane" }).click();
   await expect(page.locator("caffold-task-workspace .task-workspace-master-pane")).toBeHidden();
   await expect(navigation).toBeHidden();
 
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(settingsPage).toBeVisible();
-  await expect(navigation).toBeVisible();
+  for (const width of [390, 736, 899]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(settingsPage).toBeVisible();
+    await expect(navigation).toBeVisible();
+  }
+
+  await page.goto(`/tasks/${task.taskId}`);
+  await expect(page.locator("caffold-task-detail")).toBeVisible();
+  for (const width of [390, 736, 899]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(navigation).toBeHidden();
+  }
 });
+
+for (const screen of ["folded", "opened"]) {
+  test(`the tabs stand in the strip beside a Duo's ${screen} screen, over an open Task too`, { tag: "@phone" }, async ({ page }, testInfo) => {
+    const task = workspaceTask();
+    await installEventSourceMock(page);
+    await installTaskRoutes(page, task);
+    const contentRight = await showSideStrip(page, screen);
+    await page.goto(`/tasks/${task.taskId}`);
+    await expect(page.locator("caffold-task-detail")).toBeVisible();
+
+    const workspace = page.locator("caffold-task-workspace");
+    const navigation = workspace.locator("caffold-task-workspace-navigation");
+    await expect(navigation).toBeVisible();
+    const box = await navigation.boundingBox();
+    expect(box.x).toBeGreaterThan(contentRight);
+    expect(box.x + box.width).toBeLessThan(SIDE_STRIP_SCREENS[screen].width);
+    const surface = await workspace.locator(".task-workspace-surface").boundingBox();
+    expect(surface.x + surface.width).toBe(contentRight);
+    await captureReviewScreenshot(page, testInfo, `workspace-strip-${screen}-task`);
+
+    // Their names are not drawn there but still name them.
+    const tabs = navigation.getByRole("button");
+    expect(await tabs.evaluateAll((buttons) => buttons.map((button) => {
+      const label = button.querySelector(".task-workspace-navigation-label");
+      return getComputedStyle(label).clipPath;
+    }))).toEqual(Array(4).fill("inset(50%)"));
+    await navigation.getByRole("button", { name: "Notes", exact: true }).click();
+    await expect(page).toHaveURL("/notes");
+    await expect(navigation).toBeVisible();
+    expect(await navigation.boundingBox()).toEqual(box);
+
+    await activateActionHint(page, "Open Settings");
+    await expect(page).toHaveURL("/settings");
+    expect(await navigation.boundingBox()).toEqual(box);
+  });
+
+  test(`the tabs leave the strip beside a Duo's ${screen} screen while a keyboard is on it`, { tag: "@phone" }, async ({ page }) => {
+    await showSideStrip(page, screen);
+    await page.goto("/settings");
+    const navigation = page.locator("caffold-task-workspace-navigation");
+    await expect(navigation).toBeVisible();
+
+    const { height } = SIDE_STRIP_SCREENS[screen];
+    await showWindowHeight(page, height / 2);
+    await expect(navigation).toBeHidden();
+    // A hardware keyboard leaves only a bar on screen.
+    await showWindowHeight(page, height - 90);
+    await expect(navigation).toBeVisible();
+  });
+}
+
+// iOS shortens the window over a keyboard and leaves the page as it is.
+async function showWindowHeight(page, height) {
+  await page.evaluate((innerHeight) => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: innerHeight });
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  }, height);
+}
 
 test("the last Task stays above the floating tabs and can be opened", { tag: "@all-viewports" }, async ({ page }) => {
   await installEventSourceMock(page);
@@ -1443,6 +1503,7 @@ async function workspaceNavigationGeometry(footer) {
     const labels = buttons.map((button) => button.querySelector(".task-workspace-navigation-label"));
     const icons = buttons.map((button) => button.querySelector("svg").getBoundingClientRect());
     return {
+      rem: rootFontSize,
       inset: rootFontSize * 0.625,
       position: style.position,
       footerLeft: box.left, footerTop: box.top, footerBottom: box.bottom, footerWidth: box.width,
