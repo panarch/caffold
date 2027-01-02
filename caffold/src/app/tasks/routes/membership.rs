@@ -743,6 +743,8 @@ mod tests {
     async fn broken_task_http_and_live_diagnosis_do_not_need_a_provider_and_confirmed_delete_cleans_rows()
      {
         use futures_util::StreamExt;
+        use std::os::unix::fs::PermissionsExt;
+
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         initialize_git_repository(&source);
@@ -760,6 +762,11 @@ mod tests {
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
+
+        let objects = checkout.path.join("backup/objects");
+        fs::create_dir_all(&objects).unwrap();
+        fs::write(objects.join("blob"), "payload").unwrap();
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o555)).unwrap();
 
         let response = router(state.clone())
             .oneshot(
@@ -803,6 +810,7 @@ mod tests {
             })
         ));
         assert!(client.mock_requests().await.is_empty());
+        assert!(objects.join("blob").exists());
 
         let response = router(state.clone()).oneshot(axum::http::Request::builder()
             .method("DELETE").uri(format!("/api/tasks/{id}")) .header("content-type", "application/json")
@@ -1000,8 +1008,10 @@ mod tests {
             }))
         };
         let first = task_delete(State(state.clone()), AxumPath(id.to_string()), request()).await;
+        let parent_mode = fs::metadata(parent).unwrap().permissions().mode() & 0o777;
         fs::set_permissions(parent, original).unwrap();
         assert!(first.is_err());
+        assert_eq!(parent_mode, 0o555);
         assert!(checkout.path.exists());
         assert!(state.task_store.get(id).unwrap().is_some());
         assert!(state.task_store.worktree_for_task(id).unwrap().is_some());

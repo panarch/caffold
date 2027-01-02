@@ -1,4 +1,5 @@
 use std::{
+    fs, io,
     path::{Path, PathBuf},
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -247,9 +248,13 @@ impl ManagedWorktrees {
         tokio::task::spawn_blocking(move || {
             let record = worktrees.broken_deletion_record(&task_id, &expected_id)?;
             let path = worktrees.owned_path(&record)?;
-            match std::fs::remove_dir_all(&path) {
+            match fs::remove_dir_all(&path) {
                 Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    make_remaining_directories_writable(&path).map_err(WorktreeError::Io)?;
+                    fs::remove_dir_all(&path).map_err(WorktreeError::Io)?;
+                }
                 Err(error) => return Err(WorktreeError::Io(error).into()),
             }
             remove_worktree_admin_entries(&path, Path::new(&record.repository_git_dir))?;
@@ -386,7 +391,7 @@ impl ManagedWorktrees {
             ));
         }
 
-        let Some(body) = self.availability_error_blocking(task_id)? else {
+        let Some(body) = self.checkout_availability_error(&record) else {
             return Err(ManagedWorktreeError::Unavailable(Box::new(
                 unavailable_diagnostic(
                     &record,
@@ -869,14 +874,14 @@ impl ManagedWorktrees {
                 record.worktree_path.clone(),
             ));
         }
-        match std::fs::symlink_metadata(&expected) {
+        match fs::symlink_metadata(&expected) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
                 return Err(ManagedWorktreeError::UnownedPath(
                     record.worktree_path.clone(),
                 ));
             }
             Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(WorktreeError::Io(error).into()),
         }
         if resolve_prospective_path(&expected)? != expected {
@@ -886,6 +891,52 @@ impl ManagedWorktrees {
         }
         Ok(expected)
     }
+}
+
+// Only a confirmed broken checkout reaches this retry. Use directory handles
+// throughout so a symlink swap cannot redirect chmod to an external target.
+fn make_remaining_directories_writable(path: &Path) -> io::Result<()> {
+    use rustix::fs::{
+        Access, AtFlags, Dir, FileType, Mode, OFlags, accessat, fchmod, open, openat, statat,
+    };
+    use rustix::io::Errno;
+
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let root = Dir::new(open(path, flags, Mode::empty())?)?;
+    let device = root.stat()?.st_dev;
+    let mut stack = vec![(root, false)];
+    while let Some((dir, checked)) = stack.last_mut() {
+        let Some(entry) = dir.read().transpose()? else {
+            stack.pop();
+            continue;
+        };
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+
+        let fd = dir.fd()?;
+        let child = statat(fd, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        // Only nonempty directories need write access to unlink their entries.
+        if !*checked {
+            match accessat(fd, c".", Access::WRITE_OK, AtFlags::EACCESS) {
+                Ok(()) => {}
+                Err(Errno::ACCESS) => {
+                    fchmod(fd, Mode::from_raw_mode(dir.stat()?.st_mode) | Mode::WUSR)?;
+                }
+                Err(error) => return Err(error.into()),
+            }
+            *checked = true;
+        }
+        if FileType::from_raw_mode(child.st_mode) == FileType::Directory {
+            let child = Dir::new(openat(fd, name, flags, Mode::empty())?)?;
+            if child.stat()?.st_dev != device {
+                return Err(Errno::XDEV.into());
+            }
+            stack.push((child, false));
+        }
+    }
+    Ok(())
 }
 
 fn isolation_active_state(mode: WorktreeIsolationMode) -> ManagedWorktreeState {
@@ -1118,12 +1169,14 @@ fn normalize_absolute_path(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use crate::git;
-    use std::{fs, process::Command};
+    use std::process::Command;
 
     use super::*;
 
     #[tokio::test]
     async fn broken_ready_deletion_preserves_other_worktrees_branches_and_symlink_targets() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
         let (temp, source, worktrees, record) = deletion_fixture();
         let checkout = inspect_ready_worktree(&record).unwrap();
         let IsolateOutcome::Isolated {
@@ -1136,9 +1189,13 @@ mod tests {
         };
         let external = temp.path().join("external");
         fs::create_dir(&external).unwrap();
-        fs::write(external.join("keep.txt"), "keep").unwrap();
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&external, checkout.path.join("external-link")).unwrap();
+        let keep = external.join("keep.txt");
+        fs::write(&keep, "keep").unwrap();
+        symlink(&external, checkout.path.join("external-link")).unwrap();
+        fs::hard_link(&keep, checkout.path.join("hard-link")).unwrap();
+        fs::set_permissions(&keep, fs::Permissions::from_mode(0o444)).unwrap();
+        fs::set_permissions(&external, fs::Permissions::from_mode(0o555)).unwrap();
+        fs::set_permissions(&checkout.path, fs::Permissions::from_mode(0o555)).unwrap();
 
         fs::remove_dir_all(&checkout.git_dir).unwrap();
         let diagnosis = worktrees
@@ -1160,10 +1217,11 @@ mod tests {
         assert!(!checkout.path.exists());
         assert!(other.path.is_dir());
         assert!(other.git_dir.is_dir());
-        assert_eq!(
-            fs::read_to_string(external.join("keep.txt")).unwrap(),
-            "keep"
-        );
+        assert_eq!(fs::read_to_string(&keep).unwrap(), "keep");
+        let mode = |path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&keep), 0o444);
+        assert_eq!(mode(&external), 0o555);
+        fs::set_permissions(&external, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(checkout.common_dir.is_dir());
         assert!(!git_output(&source, &["branch", "--list", &checkout.branch_name]).is_empty());
         // Filesystem cleanup never erases the durable row before native/store
